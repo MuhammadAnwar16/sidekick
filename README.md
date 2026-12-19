@@ -6,6 +6,8 @@ A little Claude on your MacBook's Touch Bar. It shows what every Claude Code ses
 
 It works with Claude Code in Terminal, VS Code and the Claude app. On a Mac without a Touch Bar, the same pages appear at the top of the screen.
 
+> **A personal project, shared as it is.** It has only been tested on one Mac: a 13-inch M1 MacBook Pro with macOS 27. It can answer permission requests for Claude Code, so look through the code before you rely on it. There is no guarantee, and support may be slow or missing.
+
 **Contents:** [Pages](#the-four-pages) · [Permission requests](#permission-requests) · [Install](#install) · [Everyday use](#everyday-use) · [Options](#options) · [Update](#update) · [Uninstall](#uninstall) · [Privacy](#privacy-and-security) · [Known limits](#known-limits)
 
 ## The four pages
@@ -200,8 +202,15 @@ That removes the app, its files, its hooks and its status line. Your other Claud
 
 ## Credits
 
-Built on [Touchbar Claude](https://github.com/nokzon/touchbar-claude) by Janelle Tan (the mascot, animations and session buttons) and [Claude Buddy](https://github.com/SyedAliAsghar-512/claude-buddy) by Syed Ali Asghar and contributors (top-of-screen view, commands and stats).
+Sidekick is built on two MIT-licensed projects. About two thirds of its code matches theirs:
+
+- **[Touchbar Claude](https://github.com/nokzon/touchbar-claude)** by [Janelle Tan](https://github.com/nokzon): the mascot and its original animations, the session buttons, the session details and the Touch Bar foundation.
+- **[Claude Buddy](https://github.com/SyedAliAsghar-512/claude-buddy)** by [Syed Ali Asghar](https://github.com/SyedAliAsghar-512) and contributors, itself built on Touchbar Claude: more animations, the top-of-screen view, the slash commands page, Claude app support, most of the Stats page and the app icon.
+
+New in Sidekick: answering permission requests, the approval window and its warnings, notes and voice when you deny, the compiled helper, the **+N** button, current plan limits, and the tests.
 
 ## License
 
-[MIT](LICENSE). Not made by Anthropic.
+[MIT](LICENSE). Copyright (c) 2026 Janelle Tan. If you share or build on this, keep that notice.
+
+Not made, endorsed or supported by Anthropic. Claude is Anthropic's name and character.
