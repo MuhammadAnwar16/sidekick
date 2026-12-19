@@ -64,7 +64,16 @@ struct AccountUsage {
     static let statusDir = URL(fileURLWithPath: SK.dir("status"))
 
     /// The newest of: what Claude Code last fetched, a Terminal status line snapshot, or the Claude app's own sample.
+    /// Asked for on every redraw, so the files are looked at once every 2 seconds at most. Main thread only.
     static func latest(now: Date = Date(), dir: URL = statusDir) -> AccountUsage? {
+        if let r = recent, r.dir == dir, abs(now.timeIntervalSince(r.at)) < 2 { return r.usage }
+        let u = newest(now: now, dir: dir)
+        recent = (now, dir, u)
+        return u
+    }
+    private static var recent: (at: Date, dir: URL, usage: AccountUsage?)?
+
+    private static func newest(now: Date, dir: URL) -> AccountUsage? {
         // The Claude app's sample doesn't say whose it is or when it resets, so it's only good for a short while.
         var app = DesktopApp.planUsage()
         if let a = app, now.timeIntervalSince(a.at) > 3600 { app = nil }
@@ -270,24 +279,78 @@ final class TodayStats {
 
 // MARK: - The stats page
 
-final class StatsView: NSView {
+/// Swipe, or tap the arrow at the end, for what doesn't fit.
+final class StatsView: NSView, NSGestureRecognizerDelegate {
     let model: StatusModel
     let today: TodayStats
+    private var scroll: CGFloat = 0, overflow: CGFloat = 0, dragStart: CGFloat = 0, next: CGFloat = 0
+    private(set) var more: CGRect?
+    private(set) var shown: [String] = []   // labels you can see in full
+    private var dragging = false
+    private static let moreWidth: CGFloat = 34
+
     init(model: StatusModel, today: TodayStats) {
         self.model = model
         self.today = today
         super.init(frame: .zero)
         wantsLayer = true
+        let tap = NSClickGestureRecognizer(target: self, action: #selector(tapped(_:)))
+        let drag = NSPanGestureRecognizer(target: self, action: #selector(dragged(_:)))
+        for g in [tap, drag] as [NSGestureRecognizer] { g.allowedTouchTypes = .direct; g.delegate = self; addGestureRecognizer(g) }
     }
     required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    func gestureRecognizer(_ a: NSGestureRecognizer, shouldRecognizeSimultaneouslyWith b: NSGestureRecognizer) -> Bool { true }
+    func toStart() { scroll = 0 }
+    #if SK_TESTING
+    func sample(_ x: CGFloat) { scroll = x; display() }
+    #endif
+
+    @objc private func tapped(_ g: NSClickGestureRecognizer) {
+        guard !dragging, let m = more, g.location(in: self).x >= m.minX - 6 else { return }
+        scroll = next
+        display()
+    }
+
+    @objc private func dragged(_ g: NSPanGestureRecognizer) {
+        if g.state == .began { dragStart = scroll; dragging = true }
+        scroll = min(max(0, dragStart - g.translation(in: self).x), overflow)
+        display()
+        if g.state == .ended || g.state == .cancelled {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.dragging = false }
+        }
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         guard let c = NSGraphicsContext.current?.cgContext else { return }
         Renderer.draw(c, bounds: NSRect(x: 0, y: 0, width: 46, height: bounds.height), scene: model.scene(), compact: true)
-        let (d, l) = model.detailInfo()
-        StatsRenderer.draw(c, bounds: bounds, account: ClaudeAccount.current(), usage: model.accountUsage(),
-                           details: d, limits: l, today: today.totals)
+        let (d, l) = model.detailInfo(), usage = model.accountUsage(), account = ClaudeAccount.current()
+        let x0 = bounds.minX + 54
+        // Drawn on a row as long as it needs to be, of which this much shows.
+        func row(_ room: CGFloat) -> ChipRow {
+            c.saveGState()
+            defer { c.restoreGState() }
+            c.clip(to: CGRect(x: x0, y: bounds.minY, width: room, height: bounds.height))
+            return StatsRenderer.draw(c, bounds: CGRect(x: bounds.minX - scroll, y: bounds.minY, width: 4000, height: bounds.height),
+                                      account: account, usage: usage, details: d, limits: l, today: today.totals)
+        }
+        let room = bounds.maxX - 4 - x0 - Self.moreWidth - 6
+        let r = row(room), starts = r.chips.map { $0.x + scroll - x0 }, length = r.x + scroll - x0
+        overflow = max(0, length - room)
+        if scroll > overflow { scroll = overflow; needsDisplay = true }
+        shown = r.chips.filter { $0.x >= x0 - 1 && $0.end <= x0 + room + 1 }.map(\.label)
+        // The first one cut off comes first on the next page; after the last, back to the start.
+        next = 0
+        if scroll < overflow - 0.5, let i = r.chips.firstIndex(where: { $0.end > x0 + room + 1 }) { next = min(max(starts[i], scroll + 1), overflow) }
+        guard overflow > 0 else { more = nil; return }
+        let b = CGRect(x: bounds.maxX - 4 - Self.moreWidth, y: 4, width: Self.moreWidth, height: 22)
+        more = b
+        c.setFillColor(CGColor(gray: 1, alpha: 0.28))
+        c.addPath(CGPath(roundedRect: b, cornerWidth: 6, cornerHeight: 6, transform: nil))
+        c.fillPath()
+        let label = next > 0 ? "›" : "‹", f = NSFont.systemFont(ofSize: 16, weight: .bold)
+        DetailsRenderer.text(label, f, .white, at: NSPoint(x: b.midX - DetailsRenderer.width(label, f) / 2, y: b.midY - 11))
     }
 }
 
@@ -297,6 +360,7 @@ struct ChipRow {
     let bounds: CGRect
     var x: CGFloat
     private var first = true
+    private(set) var chips: [(label: String, x: CGFloat, end: CGFloat)] = []
     static let labelFont = NSFont.systemFont(ofSize: 9, weight: .semibold)
     static let valueFont = NSFont.monospacedDigitSystemFont(ofSize: 11.5, weight: .medium)
 
@@ -322,13 +386,15 @@ struct ChipRow {
         if let pct { DetailsRenderer.gauge(c, x: x, y: bounds.minY + 18, pct: pct, width: gaugeWidth) }
         DetailsRenderer.text(value, Self.valueFont, NSColor(white: 1, alpha: dim ? 0.55 : 1),
                              at: NSPoint(x: vx, y: bounds.minY + 13), maxWidth: room - (vx - x))
+        let from = x
         x += min(room, ceil(max(w(label, Self.labelFont), vx - x + w(value, Self.valueFont))))
+        chips.append((label, from, x))
     }
 }
 
 enum StatsRenderer {
     static func draw(_ c: CGContext, bounds: CGRect, account a: ClaudeAccount?, usage u: AccountUsage?,
-                     details d: SessionDetails?, limits l: Limits?, today t: TodayStats.Totals) {
+                     details d: SessionDetails?, limits l: Limits?, today t: TodayStats.Totals) -> ChipRow {
         var row = ChipRow(c, bounds: bounds, x: bounds.minX + 54)
         let w = DetailsRenderer.width
 
@@ -368,6 +434,7 @@ enum StatsRenderer {
         row.chip("TOKENS TODAY", compactTokens(t.tokens))
         row.chip("PROMPTS", "\(t.prompts)", joined: true)
         row.chip("SESSIONS", "\(t.sessions)", joined: true)
+        return row
     }
 
     private static func ago(_ s: Double) -> String {

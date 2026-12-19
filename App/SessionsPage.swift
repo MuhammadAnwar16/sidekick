@@ -47,6 +47,7 @@ final class SessionsPage: NSView, NSGestureRecognizerDelegate {
         return hits.filter { $0.0.minX >= 54 && $0.0.maxX < end && $0.0.width > 30 && session(at: NSPoint(x: $0.0.midX, y: $0.0.midY)) == $0.1 }.map(\.1)
     }
     var moreButton: CGRect? { more }
+    func sampleHold(_ sid: String) { held = sid; heldUntil = CACurrentMediaTime() + 15 }
     #endif
     private var showingDetails: Bool { held != nil && CACurrentMediaTime() < heldUntil }
 

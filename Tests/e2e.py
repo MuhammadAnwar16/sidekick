@@ -117,7 +117,12 @@ try:
     a = ask("echo " + "long " * 20); opened(); r = do("left"); check(a.poll() is None and r["open"] == 1 and r["flashes"] == 2, "a command too long to show gets Review"); do("right"); end(a)
     a = ask("sleep 99"); opened(); a.kill(); time.sleep(0.3); r = do("look"); check(r["mood"] == "working", "answered in Claude: no longer says it needs you " + r["mood"])
     time.sleep(1.1); run("PreToolUse", tool_name="AskUserQuestion", tool_input={}); r = do("look"); check(r["mood"] == "waiting", "a later question does need you")
+    # the Stats page
+    do("nav 3"); time.sleep(1); a = do("more look")["stats"]; b = do("more")["stats"]; c = do("more")["stats"]
+    check(a and "TOKENS TODAY" in a + b and "SESSIONS" in a + b and c == a, f"Stats: the arrow shows the rest, then goes back {a} {b}")
+    check(do("swipe -200")["stats"] != a and do("swipe 400")["stats"] == a, "Stats: swiping scrolls")
     # more sessions than fit
+    do("nav 1")
     many = [f"m{i}" for i in range(9)]
     for i, m in enumerate(many): run("UserPromptSubmit", sid=m, cwd=f"/x/{'abcdefghi'[i]}-some-long-project")
     shown = lambda c: sorted(do(c)["shown"])

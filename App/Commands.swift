@@ -137,9 +137,21 @@ enum CommandCatalog {
 
 enum KeyTyper {
     /// Posting keystrokes needs the Accessibility permission (Privacy & Security → Accessibility).
+    #if SK_TESTING
+    static let denied = CommandLine.arguments.contains("--nokeys")
+    static var allowed: Bool { !denied && CGPreflightPostEventAccess() }
+    static let board = NSPasteboard(name: .init("sidekick-test"))
+    #else
     static var allowed: Bool { CGPreflightPostEventAccess() }
+    static let board = NSPasteboard.general
+    #endif
     /// Shows macOS's own "allow in System Settings" prompt (once; after that it's up to the user).
-    static func requestAccess() { _ = CGRequestPostEventAccess() }
+    static func requestAccess() {
+        #if SK_TESTING
+        if denied { return }
+        #endif
+        _ = CGRequestPostEventAccess()
+    }
 
     /// Types `text`, checking before every character that `app` is still in front. Never presses Return.
     static func type(_ text: String, into app: NSRunningApplication, done: @escaping (Bool) -> Void) {

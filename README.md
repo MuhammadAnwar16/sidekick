@@ -1,54 +1,207 @@
 # Sidekick
 
-Your own companion for Claude Code on this Mac. It shows what every session is doing on the Touch Bar (or at the top of the screen), and lets you answer permission requests after seeing exactly what would run.
+A little Claude on your MacBook's Touch Bar. It shows what every Claude Code session is doing, and lets you answer permission requests with a tap.
+
+<img width="1004" alt="The whole Touch Bar: Sidekick's mascot, four session buttons and four page buttons, next to the usual brightness and volume controls" src="docs/images/touchbar.png" />
+
+It works with Claude Code in Terminal, VS Code and the Claude app. On a Mac without a Touch Bar, the same pages appear at the top of the screen.
+
+**Contents:** [Pages](#the-four-pages) · [Permission requests](#permission-requests) · [Install](#install) · [Everyday use](#everyday-use) · [Options](#options) · [Update](#update) · [Uninstall](#uninstall) · [Privacy](#privacy-and-security) · [Known limits](#known-limits)
+
+## The four pages
+
+The four buttons on the right switch pages: the mascot (Status), cards (Sessions), **/** (Slash commands) and bars (Stats).
+
+### Status
+
+What Claude is doing right now, in words. The mascot acts it out.
+
+**Ready**
+
+<img width="1004" alt="Status page: Ready, waiting for your prompt" src="docs/images/status-ready.png" />
+
+**Working**
+
+<img width="1004" alt="Status page: a spinner word, editing files, 1 minute 37 seconds" src="docs/images/status-working.png" />
+
+**Needs you**
+
+<img width="1004" alt="Status page: Run this command? npm test, with Yes and No buttons" src="docs/images/status-yes.png" />
+
+**Done**
+
+<img width="1004" alt="Status page: Done, all finished, with confetti" src="docs/images/status-done.png" />
+
+Tap the page to jump to the session. Hold it to see the model, context and plan limits.
+
+### Sessions
+
+One button per session, with the one that needs you first.
+
+<img width="1004" alt="Sessions page: login is asking for permission, search has finished, billing is working, website is idle" src="docs/images/sessions.png" />
+
+| Button | Means |
+|---|---|
+| Orange, **?** | Asking for permission, and for how long |
+| Green, **✓** | Finished. It turns grey once you've tapped it |
+| Spinner | Working |
+| Grey ring | Idle |
+
+- **Tap** a button to jump to that session: its Terminal tab or its chat in the Claude app. For VS Code and other apps, the app comes to the front.
+- **Hold** a button to see its details.
+
+<img width="1004" alt="Details of the billing session: model and effort, context used, 5-hour limit" src="docs/images/session-details.png" />
+
+When they don't all fit, tap **+N ›** or swipe to see the rest.
+
+<img width="1004" alt="Sessions page with more sessions than fit, and a button showing how many are hidden" src="docs/images/sessions-more.png" />
+
+### Slash commands
+
+<img width="1004" alt="Slash commands page: compact, clear, context, usage, model, rewind" src="docs/images/commands.png" />
+
+Claude Code's own commands, plus the ones from your project, your `~/.claude` folder and your plugins. A tap brings Claude to the front and copies the command, so you can paste it with **⌘V**. Sidekick can also [type it for you](#typing-slash-commands). Either way, you press Return.
+
+### Stats
+
+<img width="1004" alt="Stats page: account, 5-hour limit and weekly limit with reset times, context" src="docs/images/stats.png" />
+
+Tap **›** or swipe for the rest.
+
+<img width="1004" alt="Stats page, scrolled: context, tokens today, prompts and sessions" src="docs/images/stats-more.png" />
+
+| Number | What it covers |
+|---|---|
+| 5 hours, week | Your whole Claude account, with the time until each limit resets |
+| Context | How full the current session is |
+| Tokens today | New text on this Mac, not the conversation Claude re-reads at every step |
+| Prompts, sessions | This Mac, since midnight |
+
+## Permission requests
+
+Short commands with no known risk can be answered right on the Touch Bar:
+
+| Button | What it does |
+|---|---|
+| **Yes** | Allows this one request |
+| **Review** | Appears instead of Yes when a command is risky or too long to show. Opens the window below |
+| **No** | Denies it |
+
+<img width="1004" alt="Status page: git push --force origin main, with Review and No buttons" src="docs/images/status-review.png" />
+
+The window on your screen shows everything that would run, with a warning if it looks risky. Risky requests need two clicks to allow.
+
+<img width="520" alt="Approval window: the full command, the warning Rewrites or deletes remote git history, and the buttons Open session, Deny with reason, Deny and Allow once" src="docs/images/approval-window.png" />
+
+**Deny with reason…** tells Claude what to do instead. Type the note, or click **Speak** and say it. Speaking only fills in the box: check the words, then send.
+
+<img width="520" alt="Approval window with a note being spoken, and the buttons Back, Stop and Deny and send" src="docs/images/deny-with-note.png" />
+
+Good to know:
+
+- Claude's own prompt stays open too. Whichever you answer first counts.
+- Nothing is approved without your click. If Sidekick is closed or fails, Claude's own prompt is used.
+- It only allows once, and never adds permanent permissions.
+- The warnings catch common cases, not every harmful command. Read it before you allow it.
+- Questions and plans are left to Claude's own window.
+
+Prefer only Claude's own prompt on screen? Untick **Approvals → Show the approval window** in the menu bar icon. The Touch Bar buttons keep working.
 
 ## Install
 
-    ./install.sh --dry-run    # see the settings it would write
-    ./install.sh --login      # build, test, install, start now and at login
-    ./install.sh --uninstall  # remove everything it added
+You need macOS 12 or later, Claude Code, and Apple's Command Line Tools (`xcode-select --install`).
 
-Restart Claude sessions that were already open. After updating Claude Code in Terminal, run `./install.sh` again.
+```bash
+git clone https://github.com/MuhammadAnwar16/sidekick.git ~/sidekick
+cd ~/sidekick
+./install.sh --dry-run   # optional: shows the settings it would write
+./install.sh --login     # builds, tests, installs, and starts now and at every login
+```
 
-## What's on it
+Then restart any Claude sessions that were already open.
 
-- **Status**: what Claude is doing, and permission requests with Yes and No. Commands that are risky or too long to show get Review instead of Yes: it points you to the window on your screen.
-- **Sessions**: a button per session, the one that needs you first. Tap to jump to it, hold for details. When they don't all fit, tap **+N ›** or swipe.
-- **/**: slash commands, your project's and plugins' included. A tap copies the command and brings Claude forward.
-- **Stats**: plan usage, context, and today's tokens, prompts and sessions.
+The installer adds Sidekick's hooks and status line to `~/.claude/settings.json`, and saves a backup next to it first.
 
-The menu bar icon has options for approvals, display, sounds and slash commands.
+### What macOS may ask
 
-## How approvals work
+| Permission | Needed for |
+|---|---|
+| Control Terminal | Opening the right Terminal tab |
+| Accessibility | Typing slash commands, if you turn that on |
+| Microphone and speech recognition | Speaking a note |
 
-Claude Code runs a small helper when it needs permission. The helper asks the app over a private socket, and passes your answer back for that one request. Claude's own prompt stays open the whole time, so you can answer in either place.
+You can say no to any of them. The rest keeps working.
 
-- Nothing is ever approved without your click. If the app is closed or fails, only Claude's prompt is used.
-- **Deny with reason…** tells Claude what to do instead. Return sends it, Esc goes back. The window only takes the keyboard while that box is open, and typing there can never approve anything.
-- **Speak** in that box turns your voice into text (US English, or your Mac's language if it works offline). It's recognised on this Mac and never sent anywhere. It fills in the box, and you send it. The microphone turns off when you click Stop, pause, type, send or go back, and after a minute at most.
-- It only allows once. It never adds permanent permissions.
-- Risky requests need a second click, and can't be approved from the Touch Bar. The warnings catch common cases, not every harmful command.
-- Hidden characters are shown as codes such as ⟨U+202E⟩.
-- Questions and plans are left to Claude's own window.
+### Typing slash commands
+
+1. In the menu bar icon, tick **Slash commands → Type them for me**.
+2. Allow Sidekick in **System Settings → Privacy & Security → Accessibility**.
+3. If it still copies instead of typing, quit Sidekick and open it again.
+
+## Everyday use
+
+- **Quit:** menu bar icon → **Quit Sidekick**
+- **Open it again:** `open ~/Applications/Sidekick.app`
+- **Hide or show the bar:** menu bar icon → **Hide Sidekick** or **Show Sidekick**
+- **See an animation:** menu bar icon → **Preview animation**
+
+The bar hides itself when Claude isn't running, and while you take a screenshot.
+
+## Options
+
+All in the menu bar icon:
+
+| Menu | What you can change |
+|---|---|
+| **Approvals** | Answer requests here, show the approval window |
+| **Display** | Touch Bar or top of screen, keep showing, 5-hour usage in the menu bar, keep plan limits up to date, simpler animation to save battery |
+| **Sounds** | When Claude needs you, finishes, or passes 80% and 95% of the 5-hour limit. Quiet at night |
+| **Slash commands** | Type them instead of copying |
+
+## Update
+
+Sidekick never updates itself. To get the latest version:
+
+```bash
+cd ~/sidekick && git pull && ./install.sh --login
+```
+
+macOS treats each new build as a different app, so it may ask for its permissions again. Also run `./install.sh` after updating Claude Code in Terminal.
+
+## Uninstall
+
+```bash
+cd ~/sidekick && ./install.sh --uninstall
+```
+
+That removes the app, its files, its hooks and its status line. Your other Claude settings stay. The folder stays too, so delete it yourself if you don't need it.
 
 ## Privacy and security
 
-- The app has no network code. To keep your plan limits current it runs Claude Code's own `/usage` (no tokens used), at most every 4 minutes while you work or every minute while you look at Stats. Turn that off under Display. There is no automatic update.
-- Its files in `~/.claude/sidekick` can only be opened by you.
-- macOS asks once whether it may control Terminal, to open the right tab. Accessibility is only needed if you turn on typing of slash commands, and it never presses Return.
-- It can't protect you from other software already running under your account.
+- **No network code.** To keep your plan limits current, Sidekick runs Claude Code's own `/usage`, which uses no tokens. Turn that off under **Display**.
+- **Your voice stays on your Mac.** Speech is recognised offline or not at all, and no audio is saved. The microphone turns off when you stop, pause, type, send or go back, and after a minute at most.
+- **Private files.** Only your account can open `~/.claude/sidekick`.
+- **No surprises in commands.** Hidden characters are shown as codes such as ⟨U+202E⟩.
+- **What it can't do:** protect you from other software already running under your account.
 
 ## Known limits
 
-- If you answer in Claude instead, the request can stay on screen until that command finishes. Clicking it then does nothing.
-- In VS Code it brings the app forward, not the exact tab.
-- "Tokens today" counts what you and Claude added, not the conversation Claude re-reads on every step. Only this Mac is counted, while the limits cover your whole account.
-- Rebuilding changes the app's signature, so macOS may ask for its permissions again, including the microphone.
+- In VS Code it brings the app forward, not the exact chat.
+- The spinner word ("Finagling…") is Sidekick's own. Claude doesn't share the one on its screen.
+- Spoken notes work in your Mac's language if macOS can recognise it offline, otherwise in US English.
 
 ## Development
 
-`./build.sh test` builds and runs all tests.
+```bash
+./build.sh test   # builds and runs every test
+```
+
+`Tests/shots.py` takes the Touch Bar pictures on this page, using made-up sessions.
 
 ## Credits
 
-Built on [Touchbar Claude](https://github.com/nokzon/touchbar-claude) by Janelle Tan (the mascot, animations and session buttons) and [Claude Buddy](https://github.com/SyedAliAsghar-512/claude-buddy) by Syed Ali Asghar and contributors (top-of-screen view, commands and stats). MIT License, see LICENSE. Not made by Anthropic.
+Built on [Touchbar Claude](https://github.com/nokzon/touchbar-claude) by Janelle Tan (the mascot, animations and session buttons) and [Claude Buddy](https://github.com/SyedAliAsghar-512/claude-buddy) by Syed Ali Asghar and contributors (top-of-screen view, commands and stats).
+
+## License
+
+[MIT](LICENSE). Not made by Anthropic.

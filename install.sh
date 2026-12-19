@@ -23,10 +23,18 @@ case "$1" in
   *) sed -n '2,5p' "$0"; exit 1 ;;
 esac
 ./build.sh test
+cdhash() { codesign -dvvv "$1" 2>&1 | sed -n 's/^CDHash=//p'; }
+OLD="$(cdhash "$APP" || true)"
 stop
 mkdir -p "$BIN" "$HOME/Applications"
 cp build/sidekick-hook "$BIN/sidekick-hook.new"; mv -f "$BIN/sidekick-hook.new" "$BIN/sidekick-hook"
 rm -rf "$APP"; ditto build/Sidekick.app "$APP"
+# macOS ties the permission to type to one exact build. The old entry would still look switched on
+# in System Settings but do nothing, so it's cleared and macOS can ask again.
+if [ -n "$OLD" ] && [ "$OLD" != "$(cdhash "$APP")" ]; then
+  for p in Accessibility PostEvent; do tccutil reset "$p" local.sidekick.app >/dev/null 2>&1 || true; done
+  echo "Updated: if you use typed slash commands, allow Sidekick under Accessibility again."
+fi
 python3 -I scripts/settings.py add "$SETTINGS" $NOINT
 if [ "$1" = --login ] || [ -f "$AGENT" ]; then
   mkdir -p "$(dirname "$AGENT")"

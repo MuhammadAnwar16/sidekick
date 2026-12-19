@@ -850,6 +850,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
 
     func setPage(_ p: Page) {
         if p == .sessions, page != .sessions { sessionsPage.toStart() }
+        if p == .stats, page != .stats { statsView.toStart() }
         page = p
         fullView.isHidden = p != .status
         commandsPage.isHidden = p != .commands
@@ -879,21 +880,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
     }
 
     /// Puts "/name" in front of Claude: copied for you to paste, or typed if you turned that on. You press Return.
+    private var askedToType = false
     private func send(_ cmd: SlashCommand) {
-        let typing = Self.option("typeCommands", false)
-        if typing, !KeyTyper.allowed {
-            KeyTyper.requestAccess()
-            commandsPage.toast("Allow Sidekick in Settings → Privacy & Security → Accessibility, then tap again", seconds: 5)
-            return
-        }
+        // Without the permission to type, it's copied instead, so a tap always gets you something.
+        let wanted = Self.option("typeCommands", false), typing = wanted && KeyTyper.allowed
+        if wanted, !typing, !askedToType { askedToType = true; KeyTyper.requestAccess() }
         let text = "/" + cmd.name
         guard let app = model.commandTarget().app else { commandsPage.toast("No Claude session found. Start Claude first"); return }
         let name = app.localizedName ?? "Claude"
         app.activate(options: [.activateIgnoringOtherApps, .activateAllWindows])
         if !typing {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
-            commandsPage.toast("Copied \(text). Press ⌘V then Return in \(name)")
+            KeyTyper.board.clearContents()
+            KeyTyper.board.setString(text, forType: .string)
+            commandsPage.toast(wanted ? "Copied \(text): press ⌘V. To type it, allow Accessibility" : "Copied \(text). Press ⌘V then Return in \(name)", seconds: wanted ? 5 : 2.2)
             return
         }
         func attempt(_ n: Int) {
@@ -1163,12 +1162,12 @@ extension AppDelegate {
                 guard let r = sessionsPage.place(of: arg) else { return "no such button" }
                 click(sessionsPage, NSPoint(x: r.midX, y: r.midY))
             case "more", "swipe":
-                let v = sessionsPage!
+                let v: NSView = page == .stats ? statsView : sessionsPage
                 func redraw() { if let b = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: b) } }
-                model.tick(); if page != .sessions { setPage(.sessions) }; redraw()
+                model.tick(); if page != .stats, page != .sessions { setPage(.sessions) }; redraw()
                 if arg == "look" { break }
                 if p[0] == "more" {
-                    guard let r = v.moreButton else { return "no more button" }
+                    guard let r = page == .stats ? statsView.more : sessionsPage.moreButton else { return "no more button" }
                     click(v, NSPoint(x: r.midX, y: r.midY))
                 } else {
                     let dx = CGFloat(Double(arg)!), y = v.bounds.midY
@@ -1194,7 +1193,7 @@ extension AppDelegate {
                     self.model.tick()
                     let window = self.approvalPanel.view.window?.isVisible == true
                     if window { self.approvalPanel.hide() }
-                    let o: [String: Any] = ["early": early ?? "", "mood": self.model.mood.rawValue, "open": self.center.pending.count, "window": window, "shown": self.sessionsPage.shown, "flashes": self.approvalPanel.flashes, "page": self.page.rawValue,
+                    let o: [String: Any] = ["early": early ?? "", "mood": self.model.mood.rawValue, "open": self.center.pending.count, "window": window, "stats": self.statsView.shown, "shown": self.sessionsPage.shown, "flashes": self.approvalPanel.flashes, "page": self.page.rawValue,
                                             "nav": Double(self.nav.frame.maxX), "front": NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "",
                                             "toast": self.commandsPage.message, "mayType": KeyTyper.allowed]
                     print(String(decoding: try! JSONSerialization.data(withJSONObject: o), as: UTF8.self))
@@ -1205,6 +1204,29 @@ extension AppDelegate {
         print("READY")
     }
 }
+/// "--shots": the whole app on the real Touch Bar, told by Tests/shots.py which page to show.
+extension AppDelegate {
+    func followShots() {
+        Thread.detachNewThread {
+            while let l = readLine() {
+                let p = l.split(separator: " ").map(String.init)
+                DispatchQueue.main.sync {
+                    switch p[0] {
+                    case "page": self.setPage(Page(rawValue: Int(p[1])!)!)
+                    case "hold": self.setPage(.sessions); self.sessionsPage.sampleHold(p[1])
+                    case "end": self.setPage(.stats); self.statsView.sample(9999)
+                    default: break
+                    }
+                    self.showBar()
+                }
+                Thread.sleep(forTimeInterval: 1.2)   // new buttons slide into place
+                DispatchQueue.main.sync { print(self.model.mood.rawValue, self.page.rawValue, self.center.pending.count) }
+            }
+            exit(0)
+        }
+    }
+}
+if CommandLine.arguments.contains("--shots") { setvbuf(stdout, nil, _IOLBF, 0); DispatchQueue.main.asyncAfter(deadline: .now() + 1) { (NSApp.delegate as? AppDelegate)?.followShots(); print("READY") } }
 if CommandLine.arguments.contains("--drive") {
     setvbuf(stdout, nil, _IOLBF, 0)
     let d = AppDelegate()

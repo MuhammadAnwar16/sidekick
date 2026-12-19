@@ -24,6 +24,7 @@ func snapshot(to dir: String) {
     let end = Date().addingTimeInterval(20)
     while today.totals.tokens == 0, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
     let stats = StatsView(model: model, today: today); stats.frame = size; save(stats, "stats")
+    stats.sample(310); save(stats, "stats-2")
     print("today", today.totals)
     func request(_ tool: String, _ input: [String: Any]) -> Approval { .sample(tool: tool, input: input, sid: model.sessions.first?.id ?? "a") }
     let status = MascotView(model: model, compact: false); status.frame = size

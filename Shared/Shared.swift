@@ -267,11 +267,14 @@ struct PlanLimits {
     }
 
     private static func date(_ s: String) -> Double? {
-        let f = ISO8601DateFormatter()
-        if let d = f.date(from: s) { return d.timeIntervalSince1970 }
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f.date(from: s)?.timeIntervalSince1970
+        (plain.date(from: s) ?? precise.date(from: s))?.timeIntervalSince1970
     }
+    private static let plain = ISO8601DateFormatter()   // slow to make, so made once
+    private static let precise: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
 }
 
 /// When to have Claude Code fetch new numbers: while you work, or while you look at them.
