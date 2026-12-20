@@ -8,7 +8,7 @@ It works with Claude Code in Terminal, VS Code and the Claude app. On a Mac with
 
 > **A personal project, shared as it is.** It has only been tested on one Mac: a 13-inch M1 MacBook Pro with macOS 27. It can answer permission requests for Claude Code, so look through the code before you rely on it. There is no guarantee, and support may be slow or missing.
 
-**Contents:** [Pages](#the-four-pages) · [Permission requests](#permission-requests) · [Install](#install) · [Everyday use](#everyday-use) · [Options](#options) · [Update](#update) · [Uninstall](#uninstall) · [Privacy](#privacy-and-security) · [Known limits](#known-limits)
+**Contents:** [Pages](#the-four-pages) · [Permission requests](#permission-requests) · [Install](#install) · [Everyday use](#everyday-use) · [Options](#options) · [Update](#update) · [Uninstall](#uninstall) · [Privacy](#privacy-and-security) · [Known limits](#known-limits) · [Contributing](#contributing)
 
 ## The four pages
 
@@ -192,7 +192,9 @@ That removes the app, its files, its hooks and its status line. Your other Claud
 - The spinner word ("Finagling…") is Sidekick's own. Claude doesn't share the one on its screen.
 - Spoken notes work in your Mac's language if macOS can recognise it offline, otherwise in US English.
 
-## Development
+## Contributing
+
+Bug reports, ideas, code and tests on other Macs are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up, test and send a change.
 
 ```bash
 ./build.sh test   # builds and runs every test
