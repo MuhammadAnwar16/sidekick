@@ -112,6 +112,9 @@ final class StatusModel {
         setMood(m)
     }
 
+    /// Reads the sessions' files now, however recently they were read.
+    func tickNow() { lastPoll = 0; tick() }
+
     func startPreview(_ m: Mood, extras: PreviewExtras = PreviewExtras()) {
         previewExtras = extras
         preview = (m, CACurrentMediaTime() + (m == .done ? 20 : (extras.workSecs > 600 ? 26 : 12)))
@@ -134,11 +137,13 @@ final class StatusModel {
         var out: [Session] = []
         for f in files where !f.hasPrefix(".") && !f.hasSuffix(".tmp") {
             let url = dir.appendingPathComponent(f)
-            guard let s = try? String(contentsOf: url, encoding: .utf8) else { continue }
+            // A file's name is the session's id, and goes into other paths: only a plain one counts.
+            guard f == SK.clean(f), let s = SK.text(url.path, max: 4096, follow: false) else { continue }
             let parts = s.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: " ", maxSplits: 4).map(String.init)
-            guard parts.count >= 4, let since = Double(parts[1]), let ws = Double(parts[2]), let up = Double(parts[3]) else { continue }
+            // Times are seconds since 1970. Anything else ("inf", 1e300, a negative) would break the sums done with them.
+            guard parts.count >= 4, let since = SK.sane(Double(parts[1])), let ws = SK.sane(Double(parts[2])), let up = SK.sane(Double(parts[3])) else { continue }
             if now - up > 12 * 3600 { try? fm.removeItem(at: url); continue }   // abandoned session
-            let session = Session(id: f, state: parts[0], since: since, workStart: ws, updated: up, tool: parts.count > 4 ? parts[4] : "")
+            let session = Session(id: f, state: parts[0], since: since, workStart: ws, updated: up, tool: SK.label(parts.count > 4 ? parts[4] : "", max: 80))
             if SessionMeta.isAlive(f), !SessionMeta.isSpare(session) { out.append(session) }
         }
         return out
@@ -209,14 +214,14 @@ final class StatusModel {
         if let c = detailCache, now - c.at < 1, c.sid == sid { return (c.details, c.limits) }
         var d: SessionDetails?
         if let sid {
-            let meta = Self.dir.deletingLastPathComponent().appendingPathComponent("meta/\(sid)")
-            if let lines = (try? String(contentsOf: meta, encoding: .utf8))?.components(separatedBy: "\n"), lines.count > 1 {
+            let lines = meta(sid)
+            if lines.count > 1 {
                 if lines.count > 9, lines[9] == "codex" {      // Codex keeps these in its own session file
                     CodexStats.shared.refresh(ifOlderThan: 5)
                     let all = CodexStats.shared.snapshot, r = all.sessions[lines[0]]
                     var info = SessionDetails(), lim = Limits()
                     info.model = r?.model ?? ""; info.contextTokens = r?.contextTokens ?? 0
-                    info.project = lines[4]; info.branch = lines[5]
+                    info.project = SK.label(lines[4], max: 60); info.branch = SK.label(lines[5], max: 60)
                     if let size = r?.contextLimit, size > 0 { lim.contextLimit = size }
                     for x in all.limits {
                         if x.minutes == 300 { lim.fiveHour = x.used; lim.fiveReset = x.reset }
@@ -227,8 +232,8 @@ final class StatusModel {
                 }
                 var info = reader.details(transcript: lines[0]) ?? SessionDetails()
                 // Lines 5-6 come from the hook; a session last seen by an older hook only has its folder.
-                info.project = lines.count > 5 ? lines[4] : (lines[1] as NSString).lastPathComponent
-                info.branch = lines.count > 5 ? lines[5] : ""
+                info.project = SK.label(lines.count > 5 ? lines[4] : (lines[1] as NSString).lastPathComponent, max: 60)
+                info.branch = SK.label(lines.count > 5 ? lines[5] : "", max: 60)
                 d = info
             }
         }
@@ -272,15 +277,11 @@ final class StatusModel {
     }
 
     /// The hook's notes on a session: transcript, cwd, app, ancestor pids, project, branch, project commands.
-    func meta(_ sid: String) -> [String] {
-        let url = Self.dir.deletingLastPathComponent().appendingPathComponent("meta/\(sid)")
-        return (try? String(contentsOf: url, encoding: .utf8))?.components(separatedBy: "\n") ?? []
-    }
+    func meta(_ sid: String) -> [String] { SessionMeta.lines(sid) }
 
     /// The GUI app hosting a session: walk up from its first ancestor still alive, else its bundle id.
     private static func hostApp(_ lines: [String]) -> NSRunningApplication? {
-        let pids = (lines.count > 3 ? lines[3] : "").split(separator: " ").compactMap { pid_t($0) }
-        if let live = pids.first(where: { kill($0, 0) == 0 }), let app = guiApp(above: live) { return app }
+        if let live = SessionMeta.pids(in: lines).first(where: { kill($0, 0) == 0 }), let app = guiApp(above: live) { return app }
         if lines.count > 2, !lines[2].isEmpty {
             return NSRunningApplication.runningApplications(withBundleIdentifier: lines[2]).first
         }
@@ -303,6 +304,13 @@ final class StatusModel {
             }
         }
         return (focusApp(), focusSession.map { meta($0.id) } ?? [])
+    }
+
+    /// Whether a session in this app is waiting for an answer to a permission request or a question.
+    func asksInApp(_ pid: pid_t) -> Bool {
+        sessions.contains { s in
+            ((s.state == "waiting" && !s.tool.hasPrefix("error:")) || approvals.contains { $0.sid == s.id }) && Self.hostApp(meta(s.id))?.processIdentifier == pid
+        }
     }
 
     private var usageCache: (at: Double, usage: AccountUsage?)?
@@ -338,7 +346,7 @@ final class StatusModel {
     func scene() -> Scene {
         var s = baseScene()
         let inCodex = preview == nil && focusSession.map { SessionMeta.agent($0.id) == "codex" } ?? false
-        if CodexPet.shows(codexSession: inCodex) { s.character = .codex }
+        if CodexPet.shows(codexSession: inCodex) { s.character = .codex; s.petAge = preview == nil ? CodexPet.age : .infinity }
         return s
     }
 
@@ -369,9 +377,10 @@ final class StatusModel {
             }
             var sc = Scene(mood: .waiting, t: t, title: "Needs you", subtitle: sub)
             sc.heavy = heavy
+            sc.trouble = !isPreview && approvals.isEmpty && n == 1 && (waiting.first?.tool.hasPrefix("error:") ?? false)
             return sc
         case .working:
-            let dots = String(repeating: ".", count: Int(t * 2.5) % 4)
+            let dots = String(repeating: ".", count: SK.whole(t * 2.5) % 4)
             let w = working.sorted { $0.updated > $1.updated }
             var sub: String
             var activity = Activity.build, workSecs = 0.0
@@ -387,8 +396,8 @@ final class StatusModel {
             }
             if heavy { sub = "Context nearly full · " + sub }
             // A new spinner verb every few seconds, starting somewhere different each prompt.
-            let seed = Int(working.first?.workStart ?? 0) % SpinnerVerbs.all.count
-            let verb = SpinnerVerbs.all[(seed + Int(t / 3.2) * 11) % SpinnerVerbs.all.count]  // 11 is coprime with the count, so every verb comes up
+            let seed = SK.whole(working.first?.workStart ?? 0) % SpinnerVerbs.all.count
+            let verb = SpinnerVerbs.all[(seed + SK.whole(t / 3.2, max: 1e9) * 11) % SpinnerVerbs.all.count]  // 11 is coprime with the count, so every verb comes up
             var sc = Scene(mood: .working, t: t, title: verb + dots, subtitle: sub)
             sc.activity = activity; sc.workSecs = workSecs; sc.heavy = heavy
             return sc
@@ -457,7 +466,7 @@ final class StatusModel {
             } else {
                 secs = CACurrentMediaTime() - animStart
             }
-            let s = Int(max(0, secs))
+            let s = SK.whole(secs)
             return (s < 60 ? "\(s)s" : s < 3600 ? "\(s / 60)m" : "\(s / 3600)h", NSColor(white: 1, alpha: 0.8))
         }
     }
@@ -470,7 +479,7 @@ final class StatusModel {
         let url = Self.dir.deletingLastPathComponent().appendingPathComponent("events/\(sid)")
         var best = Celebration.normal
         let rank: [Celebration: Int] = [.normal: 0, .tests: 1, .commit: 2, .push: 3]
-        for line in ((try? String(contentsOf: url, encoding: .utf8)) ?? "").split(separator: "\n") {
+        for line in (SK.text(url.path, max: 1 << 20, follow: false) ?? "").split(separator: "\n") {
             let parts = line.split(separator: " ")
             guard parts.count >= 2, let ts = Double(parts[1]), ts >= since - 1 else { continue }
             let k: Celebration = parts[0] == "push" ? .push : parts[0] == "commit" ? .commit : parts[0] == "tests" ? .tests : .normal
@@ -495,7 +504,7 @@ final class StatusModel {
     }
 
     static func duration(_ s: Double) -> String {
-        let s = Int(max(0, s))
+        let s = SK.whole(s)
         if s < 60 { return "\(s)s" }
         if s < 3600 { return "\(s / 60)m \(s % 60)s" }
         return "\(s / 3600)h \(s % 3600 / 60)m"
@@ -550,7 +559,7 @@ final class MascotView: NSView {
     /// (2008 px, not 2170) about 81 pt less, and the switcher buttons would be dropped if the page didn't shrink.
     /// Override with `defaults write local.sidekick.app pageWidth -float <pt>`.
     static let fullWidth: CGFloat = {
-        if let w = UserDefaults.standard.object(forKey: "pageWidth") as? Double, w >= 300 { return CGFloat(w) }
+        if let w = UserDefaults.standard.object(forKey: "pageWidth") as? Double, w >= 300, w <= 1200 { return CGFloat(w) }
         return smallTouchBar ? 443 : 528   // plus 8 and the four page buttons (124)
     }()
 
@@ -774,6 +783,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         model.approvals = center.pending
         model.tick()
         guard let a = center.pending.first else { approvalPanel.hide(); return }
+        fullView.detailsUntil = 0      // the request takes the bar: its Yes and No are never under another view
         approvalPanel.fill(a, session: model.name(sessionId: a.sid), count: center.pending.count)
         if Self.option("approvalWindow", true) { approvalPanel.show() }
         setPage(.status)
@@ -866,14 +876,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         if displayOff { return 1 }   // nothing to see, but sounds still work
         let r: Double
         switch model.mood {
-        case .idle: r = 6
+        case .idle: r = CodexPet.lively ? 12 : 6        // a pet walking or waving needs its frames
         case .working: r = 12
         case .waiting: r = 15
         case .done: r = CACurrentMediaTime() - model.animStart < 8 ? 24 : 10   // the celebration, then the flag
         }
         return Self.option("lowPower", false) ? max(4, r / 2) : r
     }
-    private var lastStatsDraw = 0.0
+    private var lastStatsDraw = 0.0, lastCommandsCheck = 0.0
 
     private func frame() {
         model.tick()
@@ -884,7 +894,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         case .stats:
             today.refresh(ifOlderThan: 15)
             if CACurrentMediaTime() - lastStatsDraw > 0.5 { lastStatsDraw = CACurrentMediaTime(); statsView.needsDisplay = true }
-        case .commands: break
+        case .commands:     // gone from Claude's window to Codex's, or back: show that tool's commands
+            if CACurrentMediaTime() - lastCommandsCheck > 1 {
+                lastCommandsCheck = CACurrentMediaTime()
+                let t = model.commandTarget()
+                if (t.meta.count > 9 && t.meta[9] == "codex") != commandsAreCodex { loadCommands() }
+            }
         }
         trayView.needsDisplay = true
         checkUsage()
@@ -943,9 +958,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         setPage(Page(rawValue: sender.selectedSegment) ?? .status)
     }
 
-    /// The commands for the session you'd be typing into (its app decides which built-ins apply).
+    /// The commands for the session you'd be typing into: Codex's for a Codex session, else Claude Code's
+    /// (where the app decides which built-ins apply).
+    private var commandsAreCodex = false
     private func loadCommands() {
         let target = model.commandTarget()
+        commandsAreCodex = target.meta.count > 9 && target.meta[9] == "codex"
+        if commandsAreCodex { commandsPage.setCommands(CommandCatalog.codex); return }
         let desktop = target.app?.bundleIdentifier == CommandCatalog.desktopBundleId
             || (target.meta.count > 2 && target.meta[2] == CommandCatalog.desktopBundleId)
             // No terminal in the VS Code / Cursor extension panel or the Claude app: leave out terminal-only commands.
@@ -954,17 +973,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         commandsPage.setCommands(CommandCatalog.load(desktop: desktop, projectCommands: project))
     }
 
-    /// Puts "/name" in front of Claude: copied for you to paste, or typed if you turned that on. You press Return.
-    private var askedToType = false
+    /// Puts "/name" in front of Claude or Codex: copied for you to paste, or typed if you turned that on. You press Return.
+    private var askedToType = false, typingNow = false
     private func send(_ cmd: SlashCommand) {
+        guard !typingNow, CommandCatalog.typable(cmd.name) else { return }      // one at a time: two would mix their letters
         // Without the permission to type, it's copied instead, so a tap always gets you something.
         let wanted = Self.option("typeCommands", false), typing = wanted && KeyTyper.allowed
         if wanted, !typing, !askedToType { askedToType = true; KeyTyper.requestAccess() }
         let text = "/" + cmd.name
         let target = model.commandTarget()
-        if target.meta.count > 9, target.meta[9] == "codex" { commandsPage.toast("These are Claude Code's commands. The session in front is Codex", seconds: 3); return }
-        guard let app = target.app else { commandsPage.toast("No Claude session found. Start Claude first"); return }
-        let name = app.localizedName ?? "Claude"
+        // The list on show must be the one for the session it would go to: you may have changed windows since it was filled.
+        if (target.meta.count > 9 && target.meta[9] == "codex") != commandsAreCodex {
+            loadCommands()
+            commandsPage.toast(commandsAreCodex ? "Now showing Codex's commands. Tap again" : "Now showing Claude Code's commands. Tap again", seconds: 3)
+            return
+        }
+        guard let app = target.app else { commandsPage.toast("No session found. Start Claude Code or Codex first"); return }
+        let name = app.localizedName ?? (commandsAreCodex ? "Codex" : "Claude")
+        // A session asking for permission takes single keys as its answer. Nothing is typed at one: letters
+        // meant as a command must never be read as "yes".
+        if typing { model.tickNow() }
+        if typing, model.asksInApp(app.processIdentifier) {
+            commandsPage.toast("\(commandsAreCodex ? "Codex" : "Claude") is asking for permission. Answer that first", seconds: 3)
+            return
+        }
         app.activate(options: [.activateIgnoringOtherApps, .activateAllWindows])
         if !typing {
             KeyTyper.board.clearContents()
@@ -972,14 +1004,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
             commandsPage.toast(wanted ? "Copied \(text): press ⌘V. To type it, allow Accessibility" : "Copied \(text). Press ⌘V then Return in \(name)", seconds: wanted ? 5 : 2.2)
             return
         }
+        typingNow = true
         func attempt(_ n: Int) {
             if NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier {
+                // Asked again at the last moment: a request may have come up while the app was coming forward.
+                model.tickNow()
+                guard !model.asksInApp(app.processIdentifier) else {
+                    typingNow = false
+                    commandsPage.toast("\(commandsAreCodex ? "Codex" : "Claude") is asking for permission. Answer that first", seconds: 3)
+                    return
+                }
                 KeyTyper.type(text, into: app) { [weak self] ok in
+                    self?.typingNow = false
                     self?.commandsPage.toast(ok ? "Typed \(text) in \(name). Press Return to run it" : "Stopped: \(name) is no longer in front")
                 }
             } else if n < 20 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { attempt(n + 1) }
             } else {
+                typingNow = false
                 commandsPage.toast("Couldn't bring \(name) to the front. Click it, then tap again")
             }
         }
@@ -1121,8 +1163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
 
     @objc private func chooseMascot(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
-        UserDefaults.standard.set(id, forKey: "mascot")
-        CodexPet.restore()
+        CodexPet.pick(id, petOnBar: false)      // the menu says "always", and means it
     }
 
     @objc private func toggleOption(_ sender: NSMenuItem) {
@@ -1168,7 +1209,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         } else {
             used = model.accountUsage().flatMap { Date().timeIntervalSince($0.at) < 3600 ? $0.fiveHour : nil }
         }
-        statusItem.button?.title = Self.option("menuUsage", true) ? used.map { " \(Int($0.rounded()))%" } ?? "" : ""
+        statusItem.button?.title = Self.option("menuUsage", true) ? used.map { " \(SK.whole($0.rounded()))%" } ?? "" : ""
         guard let used else { return }
         if let before = lastUsage, [80.0, 95.0].contains(where: { before < $0 && used >= $0 }), Self.option("soundUsage", true),
            !(Self.option("quietNights", true) && StatusModel.isNight()) { NSSound(named: "Funk")?.play() }
@@ -1184,6 +1225,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
     /// The right side of the status page while a request is open: Yes (or Review) and No. A tap anywhere else jumps to the session.
     private func tappedStatus(at pt: CGPoint) -> Bool {
         guard model.mood == .waiting else { return false }
+        // The details view draws no Yes or No, so a tap on it must not be one. It goes back to the request instead.
+        if fullView.showingDetails { fullView.detailsUntil = 0; return true }
         guard let a = model.approvals.first else {
             guard let s = model.focusSession else { return false }
             model.activate(sessionId: s.id)
@@ -1314,6 +1357,9 @@ extension AppDelegate {
                 setPage(.commands)
                 guard let c = commandsPage.commands.first(where: { $0.name == arg }) else { return "no such command" }
                 send(c)
+            case "details": fullView.toggleDetails(); return fullView.showingDetails ? "details" : "status"
+            case "mascots": setPage(.stats); return statsView.samplePicker().joined(separator: " ")
+            case "cmds": model.tick(); setPage(.commands); return commandsPage.commands.prefix(3).map(\.name).joined(separator: " ")
             case "quit": center.stop(); exit(0)
             default: break
             }
@@ -1350,6 +1396,7 @@ extension AppDelegate {
                     case "page": self.setPage(Page(rawValue: Int(p[1])!)!)
                     case "hold": self.setPage(.sessions); self.sessionsPage.sampleHold(p[1])
                     case "end": self.setPage(.stats); self.statsView.sample(9999)
+                    case "mascots": self.setPage(.stats); _ = self.statsView.samplePicker()
                     default: break
                     }
                     self.showBar()
@@ -1370,6 +1417,19 @@ if CommandLine.arguments.contains("--drive") {
     app.run()
 }
 if CommandLine.arguments.contains("--panel-test") { let bad = ApprovalPanel.selfTest(); print(bad.isEmpty ? "panel ok" : "\(bad)"); exit(bad.isEmpty ? 0 : 1) }
+if let i = CommandLine.arguments.firstIndex(of: "--trust-test") {      // rules that guard what the app runs and types; the folder holds files made for it
+    let d = CommandLine.arguments[i + 1]
+    var bad: [String] = []
+    func check(_ ok: Bool, _ what: String) { if !ok { bad.append(what) } }
+    check(ClaudePresence.trusted(d + "/good/claude") && ClaudePresence.trusted(d + "/good/link"), "your own program, also through a link")
+    check(!ClaudePresence.trusted(d + "/open/claude"), "a program anyone can change")
+    check(!ClaudePresence.trusted(d + "/shared/claude"), "a program in a folder anyone can write to")
+    check(!ClaudePresence.trusted(d + "/good/data") && !ClaudePresence.trusted(d + "/good") && !ClaudePresence.trusted(d + "/good/missing"), "a file that can't be run, a folder, nothing")
+    check(!ClaudePresence.trusted("/private/tmp/claude") && !ClaudePresence.trusted("/Users/Shared/claude"), "anything in a shared or temporary place")
+    check(["compact", "code-review", "postman:api-testing", "a.b_c"].allSatisfy(CommandCatalog.typable), "ordinary command names")
+    check(!["", "2", "1yes", "a b", "x;rm", "a\nb", "-x", "/x", "é", String(repeating: "a", count: 65)].contains(where: CommandCatalog.typable), "names that could be an answer or a command of their own")
+    print(bad.isEmpty ? "trust ok" : "\(bad)"); exit(bad.isEmpty ? 0 : 1)
+}
 if CommandLine.arguments.contains("--view") {      // which sessions the bar would follow right now
     let m = StatusModel(); m.tick()
     print("front:", NSWorkspace.shared.frontmostApplication?.localizedName ?? "?")

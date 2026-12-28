@@ -73,7 +73,10 @@ func mascotSheets(to dir: String) {
     for pet in CodexPets.found() {
         guard CodexPet.use(pet) else { print("can't read", pet.sheet.path); continue }
         let id = pet.id.replacingOccurrences(of: ":", with: "-")
-        sheet(id + "-ready", seconds: 6.3) { Scene(mood: .idle, t: $0, title: "Ready", subtitle: "Waiting for your prompt") }
+        sheet(id + "-ready", seconds: 8) { Scene(mood: .idle, t: $0, title: "Ready", subtitle: "Waiting for your prompt") }                       // two waves, then the calm loop
+        sheet(id + "-arrives", seconds: 3) { var s = Scene(mood: .idle, t: $0 + 60, title: "Ready", subtitle: "Waiting for your prompt"); s.petAge = $0; return s }   // walks in and waves
+        sheet(id + "-stroll", seconds: 3.2) { Scene(mood: .idle, t: $0 + 1.4 + 39.6, title: "Ready", subtitle: "Waiting for your prompt") }      // a few steps left and back
+        sheet(id + "-error", seconds: 1.3) { var s = Scene(mood: .waiting, t: $0, title: "Needs you", subtitle: "Stopped by an error"); s.trouble = true; return s }
         sheet(id + "-needs-you", seconds: 1.01) { Scene(mood: .waiting, t: $0, title: "Needs you", subtitle: "Waiting for your answer") }
         sheet(id + "-working", seconds: 0.82) { var s = Scene(mood: .working, t: $0, title: "Working", subtitle: "Running a command"); s.activity = .command; return s }
         sheet(id + "-done", seconds: 6) { Scene(mood: .done, t: $0, title: "Done!", subtitle: "All finished") }
@@ -98,6 +101,7 @@ func mascotGallery(to dir: String) {
     func draw(_ i: Int, _ name: String, _ character: Character) {
         let x = CGFloat(i) * tile.width
         var sc = Scene(mood: .idle, t: 0.001, title: "", subtitle: ""); sc.character = character
+        sc.night = character == .codex       // a pet holds still at night: its first standing frame, not its wave
         Renderer.draw(c, bounds: CGRect(x: x + (tile.width - 46) / 2, y: 2, width: 46, height: 30), scene: sc, compact: true)
         DetailsRenderer.text(name, font, NSColor(white: 1, alpha: 0.75), at: NSPoint(x: x + (tile.width - DetailsRenderer.width(name, font)) / 2, y: 33))
     }
@@ -132,7 +136,7 @@ func codexStatsPicture(to dir: String) {
     NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: true)
     let b = CGRect(x: 0, y: 0, width: w, height: h)
     c.setFillColor(.black); c.fill(b)
-    var sc = Scene(mood: .idle, t: 0, title: "", subtitle: ""); sc.character = .codex
+    var sc = Scene(mood: .idle, t: 0, title: "", subtitle: ""); sc.character = .codex; sc.night = true     // standing still
     Renderer.draw(c, bounds: CGRect(x: 0, y: 0, width: 46, height: h), scene: sc, compact: true)
     _ = StatsRenderer.drawCodex(c, bounds: b, stats: s, session: last)
     NSGraphicsContext.restoreGraphicsState()

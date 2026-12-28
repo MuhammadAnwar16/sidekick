@@ -38,12 +38,12 @@ enum DesktopApp {
                     seen.insert(path)
                     guard let m = (try? fm.attributesOfItem(atPath: path))?[.modificationDate] as? Date else { continue }
                     if let p = parsed[path], p.0 == m { continue }
-                    guard let data = fm.contents(atPath: path),
+                    guard let data = SK.file(path, max: 8 << 20),
                           let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                           let local = j["sessionId"] as? String else { continue }
                     let ids = ["cliSessionId", "lastAssistantCliSessionId"].compactMap { j[$0] as? String }.filter { !$0.isEmpty }
-                    let chat = Chat(localId: local, title: j["title"] as? String ?? "",
-                                    model: j["model"] as? String ?? "", archived: j["isArchived"] as? Bool ?? false)
+                    let chat = Chat(localId: local, title: SK.label(j["title"] as? String ?? ""),
+                                    model: SK.label(j["model"] as? String ?? "", max: 60), archived: j["isArchived"] as? Bool ?? false)
                     parsed[path] = (m, ids, chat)
                 }
             }
@@ -56,7 +56,7 @@ enum DesktopApp {
 
     /// Opens that chat in the Claude app.
     static func open(_ chat: Chat) {
-        guard chat.localId.range(of: "^local_[A-Za-z0-9-]{1,64}$", options: .regularExpression) != nil,
+        guard chat.localId.range(of: "\\Alocal_[A-Za-z0-9-]{1,64}\\z", options: .regularExpression) != nil,
               let url = URL(string: "claude://code/continue?session=\(chat.localId)") else { return }
         NSWorkspace.shared.open(url)
     }
@@ -65,13 +65,13 @@ enum DesktopApp {
     /// whenever it checks your usage). No reset times are stored there.
     static func planUsage() -> AccountUsage? {
         let url = support.appendingPathComponent("plan-usage-history.json")
-        guard let data = try? Data(contentsOf: url),
+        guard let data = SK.file(url.path, max: 16 << 20),
               let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let samples = j["samples"] as? [[String: Any]], let last = samples.last,
-              let t = (last["t"] as? NSNumber)?.doubleValue, let u = last["u"] as? [String: Any] else { return nil }
+              let t = SK.sane((last["t"] as? NSNumber)?.doubleValue, max: 1e14), let u = last["u"] as? [String: Any] else { return nil }
         var a = AccountUsage(at: Date(timeIntervalSince1970: t / 1000))
-        a.fiveHour = (u["fh"] as? NSNumber)?.doubleValue
-        a.week = (u["sd"] as? NSNumber)?.doubleValue
+        a.fiveHour = SK.sane((u["fh"] as? NSNumber)?.doubleValue, max: 1000)
+        a.week = SK.sane((u["sd"] as? NSNumber)?.doubleValue, max: 1000)
         a.fromDesktop = true
         return (a.fiveHour == nil && a.week == nil) ? nil : a
     }

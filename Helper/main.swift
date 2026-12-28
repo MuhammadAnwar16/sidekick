@@ -8,7 +8,19 @@ import Foundation
 
 umask(0o077)
 signal(SIGPIPE, SIG_IGN)
-guard let input = try? JSONSerialization.jsonObject(with: FileHandle.standardInput.readDataToEndOfFile()) as? [String: Any]
+/// What the tool sent, up to a size no real event comes near. More than that is left alone: the tool carries on as if
+/// there were no helper.
+func readInput() -> Data? {
+    var data = Data(), buf = [UInt8](repeating: 0, count: 65536)
+    while true {
+        let n = read(0, &buf, buf.count)
+        if n < 0, errno == EINTR { continue }
+        if n <= 0 { return data }
+        data.append(contentsOf: buf[0..<n])
+        if data.count > 64 << 20 { return nil }
+    }
+}
+guard let sent = readInput(), let input = try? JSONSerialization.jsonObject(with: sent) as? [String: Any]
 else { exit(0) }
 func str(_ k: String) -> String { input[k] as? String ?? "" }
 let sid = SK.clean(str("session_id"))
@@ -63,7 +75,7 @@ exit(0)
 
 /// "state since workStart updated tool", the same layout Touchbar Claude uses.
 func record(_ state: String, _ tool: String = "") {
-    let old = ((try? String(contentsOfFile: sessionFile, encoding: .utf8)) ?? "").split(separator: " ").map(String.init)
+    let old = (SK.text(sessionFile, max: 4096, follow: false) ?? "").split(separator: " ").map(String.init)
     let was = old.first ?? "", busy = was == "working" || was == "waiting"
     var since = now, work = now
     if old.count >= 4 {
@@ -108,11 +120,13 @@ func saveMeta() {
         if fm.fileExists(atPath: git, isDirectory: &isDir) {
             var gitDir = git
             top = dir; project = (dir as NSString).lastPathComponent
-            if !isDir.boolValue, let s = try? String(contentsOfFile: git, encoding: .utf8), s.hasPrefix("gitdir:") {
+            // A project's files are somebody else's: only the start of an ordinary file is read, never a pipe or a device.
+            if !isDir.boolValue, let s = SK.text(git, max: 4096), s.hasPrefix("gitdir:") {
                 gitDir = s.dropFirst(7).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !gitDir.hasPrefix("/") { gitDir = dir + "/" + gitDir }       // a path given from the project's folder
                 if let r = gitDir.range(of: "/.git/worktrees/") { project = (String(gitDir[..<r.lowerBound]) as NSString).lastPathComponent }
             }
-            if let h = try? String(contentsOfFile: gitDir + "/HEAD", encoding: .utf8), h.hasPrefix("ref: refs/heads/") {
+            if let h = SK.text(gitDir + "/HEAD", max: 4096), h.hasPrefix("ref: refs/heads/") {
                 branch = h.dropFirst(16).trimmingCharacters(in: .whitespacesAndNewlines)
             }
             break
@@ -121,14 +135,23 @@ func saveMeta() {
     }
     var commands: [String] = []
     for root in Set([cwd, top]) where !root.isEmpty && !codex {
-        for f in (try? fm.contentsOfDirectory(atPath: root + "/.claude/commands")) ?? [] where f.hasSuffix(".md") { commands.append(String(f.dropLast(3))) }
-        for f in (try? fm.contentsOfDirectory(atPath: root + "/.claude/skills")) ?? []
+        for f in ((try? fm.contentsOfDirectory(atPath: root + "/.claude/commands")) ?? []).prefix(500) where f.hasSuffix(".md") { commands.append(String(f.dropLast(3))) }
+        for f in ((try? fm.contentsOfDirectory(atPath: root + "/.claude/skills")) ?? []).prefix(500)
         where fm.fileExists(atPath: root + "/.claude/skills/\(f)/SKILL.md") { commands.append(f) }
     }
+    // A name that isn't plain is left out whole. Tidying it up would turn it into the name of a different command.
+    commands = Array(Set(commands.filter { !$0.isEmpty && $0.count <= 64 && $0 == SK.clean($0, extra: ".:") })).sorted()
+    /// One line of the file, whatever the text holds: a folder's name may have a line break in it, and that must not start a new line here.
+    func oneLine(_ s: String, max: Int) -> String {
+        String(String.UnicodeScalarView(s.unicodeScalars.prefix(max).map {
+            switch $0.properties.generalCategory { case .control, .lineSeparator, .paragraphSeparator: return " "; default: return $0 }
+        }))
+    }
     let lines = [str("transcript_path"), cwd, SK.clean(env["__CFBundleIdentifier"] ?? "", extra: "."), pids.joined(separator: " "),
-                 project, branch, commands.sorted().map { SK.clean($0, extra: ".:") }.joined(separator: " "),
-                 SK.clean(env["CLAUDE_CODE_ENTRYPOINT"] ?? ""), SK.clean(env["CLAUDE_CODE_HOST_SESSION_ID"] ?? ""), codex ? "codex" : "claude"]
-    SK.write(lines.map { $0.replacingOccurrences(of: "\n", with: " ") }.joined(separator: "\n") + "\n", to: SK.dir("meta") + "/" + sid)
+                 project, branch, commands.prefix(300).joined(separator: " "),
+                 // Claude Code's own variables say nothing about a Codex session, even one started from a terminal inside Claude Code.
+                 codex ? "" : SK.clean(env["CLAUDE_CODE_ENTRYPOINT"] ?? ""), codex ? "" : SK.clean(env["CLAUDE_CODE_HOST_SESSION_ID"] ?? ""), codex ? "codex" : "claude"]
+    SK.write(lines.enumerated().map { oneLine($1, max: $0 == 6 ? 20_000 : 1024) }.joined(separator: "\n") + "\n", to: SK.dir("meta") + "/" + sid)
 }
 
 /// Keeps only the usage numbers, not the rest of what Claude Code sends a status line.
@@ -140,7 +163,7 @@ func saveStatusLine() {
     guard let d = try? JSONSerialization.data(withJSONObject: keep) else { return }
     // Whose numbers these are, so another account's usage is never shown.
     var account = ""
-    if let c = FileManager.default.contents(atPath: SK.home + "/.claude.json"),
+    if let c = SK.file(SK.home + "/.claude.json", max: 64 << 20),
        let o = try? JSONSerialization.jsonObject(with: c) as? [String: Any], let a = o["oauthAccount"] as? [String: Any] {
         account = SK.clean(a["accountUuid"] as? String ?? "")
     }

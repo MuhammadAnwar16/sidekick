@@ -26,12 +26,13 @@ struct ClaudeAccount: Equatable {
         let stamp = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
         if let c = cache.stamp, c == stamp { return cache.account }
         var a: ClaudeAccount?
-        if let data = try? Data(contentsOf: url),
+        if let data = SK.file(url.path, max: 64 << 20),
            let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            let acct = o["oauthAccount"] as? [String: Any], let uuid = acct["accountUuid"] as? String, !uuid.isEmpty {
             let email = acct["emailAddress"] as? String ?? ""
             var name = (acct["displayName"] as? String) ?? (acct["fullName"] as? String) ?? ""
             if name.isEmpty { name = email.split(separator: "@").first.map(String.init) ?? "Claude" }
+            name = SK.label(name, max: 60)
             let type = (acct["organizationType"] as? String ?? "").lowercased()
             let plan = type.contains("max") ? "Max" : type.contains("pro") ? "Pro"
                 : type.contains("team") ? "Team" : type.contains("enterprise") ? "Enterprise" : ""
@@ -46,7 +47,7 @@ struct ClaudeAccount: Equatable {
     static func owns(_ snapshot: URL, current: ClaudeAccount? = ClaudeAccount.current()) -> Bool {
         guard let current else { return true }
         let tag = snapshot.deletingPathExtension().appendingPathExtension("account")
-        guard let saved = try? String(contentsOf: tag, encoding: .utf8) else { return false }
+        guard let saved = SK.text(tag.path, max: 256, follow: false) else { return false }
         return saved.trimmingCharacters(in: .whitespacesAndNewlines) == current.uuid
     }
 }
@@ -96,8 +97,8 @@ struct AccountUsage {
         for (url, saved) in statusFiles(dir) {
             guard ClaudeAccount.owns(url, current: account), let o = json(url), let rl = o["rate_limits"] as? [String: Any] else { continue }
             func window(_ key: String) -> (Double, Double)? {
-                guard let w = rl[key] as? [String: Any], let used = (w["used_percentage"] as? NSNumber)?.doubleValue,
-                      let reset = (w["resets_at"] as? NSNumber)?.doubleValue, reset > now.timeIntervalSince1970 else { return nil }
+                guard let w = rl[key] as? [String: Any], let used = SK.sane((w["used_percentage"] as? NSNumber)?.doubleValue, max: 1000),
+                      let reset = SK.sane((w["resets_at"] as? NSNumber)?.doubleValue), reset > now.timeIntervalSince1970 else { return nil }
                 return (used, reset)
             }
             var u = AccountUsage(at: saved)
@@ -132,7 +133,7 @@ struct AccountUsage {
     }
 
     private static func json(_ url: URL) -> [String: Any]? {
-        (try? Data(contentsOf: url)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        SK.file(url.path, max: 64 << 20).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
     }
 }
 
@@ -147,6 +148,7 @@ final class UsageRefresher {
         let now = Date(), before = AccountUsage.fromClaudeCode(now: now)?.at ?? .distantPast
         guard !running, plan.due(now: CACurrentMediaTime(), age: now.timeIntervalSince(before), working: working, looking: looking),
               let claude = ClaudePresence.executable() else { return }
+        // `claude` has passed ClaudePresence.trusted: yours or the system's, and not something a project could have dropped in.
         let p = Process()
         p.executableURL = URL(fileURLWithPath: claude)
         // No settings, hooks, MCP servers, tools or saved session: only this command.
@@ -184,7 +186,7 @@ final class TodayStats {
     // Only touched on `queue`.
     private var dayStart = Date.distantPast
     private var startISO = ""
-    private var files: [String: (offset: UInt64, tail: Data)] = [:]
+    private var files: [String: FileTail] = [:]
     private var replies: [String: (tokens: Int, output: Int)] = [:]   // per API reply, deduped by message id
     private var prompts = Set<String>()
     private var sessionIds = Set<String>()
@@ -223,26 +225,16 @@ final class TodayStats {
             }
         }
         var t = Totals()
-        for r in replies.values { t.tokens += r.tokens; t.output += r.output }
+        for r in replies.values { t.tokens &+= r.tokens; t.output &+= r.output }
         t.prompts = prompts.count
         t.sessions = sessionIds.count
         return t
     }
 
     private func read(_ url: URL) {
-        guard let fh = FileHandle(forReadingAtPath: url.path) else { return }
-        defer { try? fh.close() }
-        var f = files[url.path] ?? (0, Data())
-        let size = (try? fh.seekToEnd()) ?? 0
-        if size < f.offset { f = (0, Data()) }   // rewritten
-        guard size > f.offset else { return }
-        try? fh.seek(toOffset: f.offset)
-        let new = fh.readDataToEndOfFile()
-        f.offset += UInt64(new.count)
-        var lines = (f.tail + new).split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false)
-        f.tail = Data(lines.removeLast())
+        var f = files[url.path] ?? FileTail()
+        f.read(url.path) { apply($0) }
         files[url.path] = f
-        for line in lines where !line.isEmpty { apply(Data(line)) }
     }
 
     private func apply(_ line: Data) {
@@ -253,7 +245,7 @@ final class TodayStats {
         if type == "assistant" {
             guard let id = msg["id"] as? String, msg["model"] as? String != "<synthetic>",
                   let u = msg["usage"] as? [String: Any] else { return }
-            let n = { (k: String) in (u[k] as? Int) ?? 0 }
+            let n = { (k: String) in min(1_000_000_000, max(0, (u[k] as? Int) ?? 0)) }   // a file can say anything; sums must not overflow
             let out = n("output_tokens")
             let all = n("input_tokens") + n("cache_creation_input_tokens") + out
             let prev = replies[id]
@@ -296,7 +288,9 @@ final class StatsView: NSView, NSGestureRecognizerDelegate {
         wantsLayer = true
         let tap = NSClickGestureRecognizer(target: self, action: #selector(tapped(_:)))
         let drag = NSPanGestureRecognizer(target: self, action: #selector(dragged(_:)))
-        for g in [tap, drag] as [NSGestureRecognizer] { g.allowedTouchTypes = .direct; g.delegate = self; addGestureRecognizer(g) }
+        let hold = NSPressGestureRecognizer(target: self, action: #selector(held(_:)))
+        hold.minimumPressDuration = 0.45
+        for g in [tap, drag, hold] as [NSGestureRecognizer] { g.allowedTouchTypes = .direct; g.delegate = self; addGestureRecognizer(g) }
     }
     required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
@@ -305,15 +299,40 @@ final class StatsView: NSView, NSGestureRecognizerDelegate {
     func toStart() { scroll = 0 }
     #if SK_TESTING
     func sample(_ x: CGFloat) { scroll = x; display() }
+    /// Opens the picker and says which mascots it offers.
+    func samplePicker() -> [String] { openPicker(); display(); return tiles.map(\.id) }
     #endif
 
     @objc private func tapped(_ g: NSClickGestureRecognizer) {
-        guard !dragging, let m = more, g.location(in: self).x >= m.minX - 6 else { return }
+        let at = g.location(in: self)
+        if isPicking {
+            guard !dragging, !ignoreTap else { return }
+            pickUntil = CACurrentMediaTime() + Self.pickerStays
+            if at.x < Self.mascotWidth { picking = false }                                   // the mascot again: never mind
+            else if let m = more, at.x >= m.minX - 6 { pickScroll = pickNext }
+            else if let t = tiles.first(where: { $0.rect.insetBy(dx: -2, dy: -3).contains(at) }) {
+                CodexPet.pick(t.id, petOnBar: model.scene().character == .codex)
+                picking = false
+            }
+            display()
+            return
+        }
+        guard !dragging, let m = more, at.x >= m.minX - 6 else { return }
         scroll = next
         display()
     }
 
     @objc private func dragged(_ g: NSPanGestureRecognizer) {
+        if isPicking {
+            if g.state == .began { dragStart = pickScroll; dragging = true }
+            pickScroll = min(max(0, dragStart - g.translation(in: self).x), pickOverflow)
+            pickUntil = CACurrentMediaTime() + Self.pickerStays
+            display()
+            if g.state == .ended || g.state == .cancelled {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.dragging = false }
+            }
+            return
+        }
         if g.state == .began { dragStart = scroll; dragging = true }
         scroll = min(max(0, dragStart - g.translation(in: self).x), overflow)
         display()
@@ -322,9 +341,111 @@ final class StatsView: NSView, NSGestureRecognizerDelegate {
         }
     }
 
+    // MARK: Picking a mascot
+    // Hold the mascot on this page and the numbers make way for every mascot there is: "Auto" (each session shows its
+    // own tool's), Claude, and the Codex pets on this Mac. A tap picks one. It closes by itself if you leave it alone.
+
+    private static let mascotWidth: CGFloat = 54, pickerStays = 12.0
+    private var picking = false, pickUntil = 0.0, pickScroll: CGFloat = 0, pickOverflow: CGFloat = 0, pickNext: CGFloat = 0
+    private var ignoreTap = false
+    private var pets: [CodexPetInfo] = []
+    private var tiles: [(rect: CGRect, id: String)] = []
+    private var isPicking: Bool { picking && CACurrentMediaTime() < pickUntil }
+    /// Each pet's standing frame, by the path of its sheet. Made once, off the main thread, one sheet at a time.
+    private static var stills: [String: PetSheet.Still] = [:], asked = Set<String>()
+    private static let loading = DispatchQueue(label: "local.sidekick.pet-stills", qos: .userInitiated)
+
+    @objc private func held(_ g: NSPressGestureRecognizer) {
+        guard g.state == .began, g.location(in: self).x < Self.mascotWidth else { return }
+        ignoreTap = true        // lifting the finger is not a tap on what just appeared
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.ignoreTap = false }
+        if isPicking { picking = false } else { openPicker() }
+        display()
+    }
+
+    private func openPicker() {
+        picking = true; pickUntil = CACurrentMediaTime() + Self.pickerStays; pickScroll = 0
+        pets = Array(CodexPets.found().prefix(40))
+        for pet in pets where Self.asked.insert(pet.sheet.path).inserted {
+            let url = pet.sheet
+            Self.loading.async {
+                let still = PetSheet.still(url)
+                DispatchQueue.main.async { [weak self] in Self.stills[url.path] = still; self?.needsDisplay = true }
+            }
+        }
+    }
+
+    private func drawPicker(_ c: CGContext, from x0: CGFloat) {
+        let mode = CodexPet.choice, ids = ["auto", "claude"] + pets.map(\.id)
+        // Tiles as tall as the bar, so each mascot is the size it has when it stands on the bar.
+        let w: CGFloat = 46, gap: CGFloat = 4, top: CGFloat = 0, h = bounds.height
+        let length = CGFloat(ids.count) * (w + gap) - gap
+        var room = bounds.maxX - 4 - x0
+        if length > room { room -= Self.moreWidth + 6 }
+        pickOverflow = max(0, length - room); pickScroll = min(pickScroll, pickOverflow)
+        tiles = []
+        c.saveGState()
+        c.clip(to: CGRect(x: x0, y: bounds.minY, width: room, height: bounds.height))
+        for (i, id) in ids.enumerated() {
+            let r = CGRect(x: x0 - pickScroll + CGFloat(i) * (w + gap), y: top, width: w, height: h)
+            guard r.maxX > x0, r.minX < x0 + room else { continue }
+            // Lit: the setting. Outlined: under "Auto", the pet Codex's sessions get.
+            let lit = id == mode, second = mode == "auto" && id == CodexPet.currentId
+            let box = CGPath(roundedRect: r, cornerWidth: 6, cornerHeight: 6, transform: nil)
+            c.setFillColor(CGColor(gray: 1, alpha: lit ? 0.30 : 0.10)); c.addPath(box); c.fillPath()
+            if lit || second {
+                c.setStrokeColor(CGColor(gray: 1, alpha: lit ? 0.85 : 0.45)); c.setLineWidth(1)
+                c.addPath(CGPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), cornerWidth: 5.5, cornerHeight: 5.5, transform: nil)); c.strokePath()
+            }
+            c.saveGState()
+            c.clip(to: r.insetBy(dx: 1, dy: 0))
+            switch id {
+            case "auto":
+                let f = NSFont.systemFont(ofSize: 11.5, weight: .semibold)
+                DetailsRenderer.text("AUTO", f, NSColor(white: 1, alpha: 0.9), at: NSPoint(x: r.midX - DetailsRenderer.width("AUTO", f) / 2, y: r.midY - 8))
+            case "claude":
+                Renderer.draw(c, bounds: CGRect(x: r.midX - 23, y: r.minY, width: 46, height: h), scene: Scene(mood: .idle, t: 0, title: "", subtitle: ""), compact: true)
+            default:
+                if let s = pets.first(where: { $0.id == id }).flatMap({ Self.stills[$0.sheet.path] }) {
+                    let k = min((h - 3) / CGFloat(s.bottom - s.top + 1), (w - 2) / CGFloat(PetSheet.cellWidth) * 1.8)
+                    let size = CGSize(width: CGFloat(PetSheet.cellWidth) * k, height: CGFloat(PetSheet.cellHeight) * k)
+                    c.interpolationQuality = .high
+                    c.translateBy(x: r.midX - size.width / 2, y: r.maxY - 1.5 + CGFloat(PetSheet.cellHeight - 1 - s.bottom) * k)
+                    c.scaleBy(x: 1, y: -1)
+                    c.draw(s.image, in: CGRect(origin: .zero, size: size))
+                } else {        // still being read, or unreadable
+                    c.setFillColor(CGColor(gray: 1, alpha: 0.25)); c.fillEllipse(in: CGRect(x: r.midX - 2, y: r.midY - 2, width: 4, height: 4))
+                }
+            }
+            c.restoreGState()
+            tiles.append((r.intersection(CGRect(x: x0, y: 0, width: room, height: bounds.height)), id))
+        }
+        c.restoreGState()
+        // The first tile cut off comes first on the next page; after the last, back to the start.
+        pickNext = 0
+        if pickScroll < pickOverflow - 0.5 {
+            let cut = ids.indices.first { CGFloat($0) * (w + gap) + w - pickScroll > room + 1 } ?? 0
+            pickNext = min(max(CGFloat(cut) * (w + gap), pickScroll + 1), pickOverflow)
+        }
+        guard pickOverflow > 0 else { more = nil; return }
+        drawMore(c, forward: pickNext > 0)
+    }
+
+    private func drawMore(_ c: CGContext, forward: Bool) {
+        let b = CGRect(x: bounds.maxX - 4 - Self.moreWidth, y: 4, width: Self.moreWidth, height: 22)
+        more = b
+        c.setFillColor(CGColor(gray: 1, alpha: 0.28))
+        c.addPath(CGPath(roundedRect: b, cornerWidth: 6, cornerHeight: 6, transform: nil))
+        c.fillPath()
+        let label = forward ? "›" : "‹", f = NSFont.systemFont(ofSize: 16, weight: .bold)
+        DetailsRenderer.text(label, f, .white, at: NSPoint(x: b.midX - DetailsRenderer.width(label, f) / 2, y: b.midY - 11))
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         guard let c = NSGraphicsContext.current?.cgContext else { return }
         Renderer.draw(c, bounds: NSRect(x: 0, y: 0, width: 46, height: bounds.height), scene: model.scene(), compact: true)
+        if isPicking { shown = []; drawPicker(c, from: bounds.minX + Self.mascotWidth); return }
+        picking = false
         let (d, l) = model.detailInfo(), usage = model.accountUsage(), account = ClaudeAccount.current()
         let codex = model.focusCodexRollout()
         if codex != nil { CodexStats.shared.refresh(ifOlderThan: 5) }
@@ -348,13 +469,7 @@ final class StatsView: NSView, NSGestureRecognizerDelegate {
         next = 0
         if scroll < overflow - 0.5, let i = r.chips.firstIndex(where: { $0.end > x0 + room + 1 }) { next = min(max(starts[i], scroll + 1), overflow) }
         guard overflow > 0 else { more = nil; return }
-        let b = CGRect(x: bounds.maxX - 4 - Self.moreWidth, y: 4, width: Self.moreWidth, height: 22)
-        more = b
-        c.setFillColor(CGColor(gray: 1, alpha: 0.28))
-        c.addPath(CGPath(roundedRect: b, cornerWidth: 6, cornerHeight: 6, transform: nil))
-        c.fillPath()
-        let label = next > 0 ? "›" : "‹", f = NSFont.systemFont(ofSize: 16, weight: .bold)
-        DetailsRenderer.text(label, f, .white, at: NSPoint(x: b.midX - DetailsRenderer.width(label, f) / 2, y: b.midY - 11))
+        drawMore(c, forward: next > 0)
     }
 }
 
@@ -412,7 +527,7 @@ enum StatsRenderer {
         // Plan usage: account-wide, so shown even for Claude app sessions.
         if let u {
             func limit(_ name: String, _ used: Double, _ reset: Double?, joined: Bool) {
-                let label = reset.map { "\(name) ↻\(DetailsRenderer.resetIn($0))" } ?? name, value = "\(Int(used.rounded()))%"
+                let label = reset.map { "\(name) ↻\(DetailsRenderer.resetIn($0))" } ?? name, value = "\(SK.whole(used.rounded()))%"
                 let bar = max(40, ceil(w(label, ChipRow.labelFont) - w(value, ChipRow.valueFont)) - 6)
                 row.chip(label, value, gauge: used / 100, gaugeWidth: bar, joined: joined)
             }
@@ -442,7 +557,7 @@ enum StatsRenderer {
     }
 
     static func ago(_ s: Double) -> String {
-        let m = Int(s / 60)
+        let m = SK.whole(s / 60)
         if m < 60 { return "\(m)m ago" }
         if m < 24 * 60 { return "\(m / 60)h ago" }
         return "\(m / 1440)d ago"

@@ -23,7 +23,7 @@ final class CodexStats {
     // Only touched on `queue`.
     private var dayStart = Date.distantPast
     private var startISO = ""
-    private var files: [String: (offset: UInt64, tail: Data, roll: CodexRollout)] = [:]
+    private var files: [String: (tail: FileTail, roll: CodexRollout)] = [:]
     private let iso: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -62,8 +62,8 @@ final class CodexStats {
         for (path, f) in files {
             let r = f.roll
             s.sessions[path] = r
-            s.today.tokens += r.tokensToday
-            s.today.prompts += r.promptsToday
+            s.today.tokens &+= r.tokensToday
+            s.today.prompts &+= r.promptsToday
             if r.activeToday { s.today.sessions += 1 }
             if !r.limitsAt.isEmpty, r.limitsAt > newest { newest = r.limitsAt; s.plan = r.plan; s.limits = r.limits }
         }
@@ -73,18 +73,10 @@ final class CodexStats {
 
     /// Reads what was added to the file since last time, whole lines only.
     private func read(_ url: URL) {
-        var f = files[url.path] ?? (0, Data(), CodexRollout())
-        guard let h = try? FileHandle(forReadingFrom: url) else { return }
-        defer { try? h.close() }
-        guard (try? h.seek(toOffset: f.offset)) != nil, let new = try? h.readToEnd(), !new.isEmpty else { return }
-        f.offset += UInt64(new.count)
-        var data = f.tail + new
-        while let nl = data.firstIndex(of: 10) {
-            f.roll.apply(data[data.startIndex..<nl], dayStart: startISO)
-            data = data[(nl + 1)...]
-        }
-        f.tail = Data(data)
-        files[url.path] = f
+        var tail = files[url.path]?.tail ?? FileTail(), roll = files[url.path]?.roll ?? CodexRollout()
+        // A file that was replaced or cut short starts again from nothing, so nothing is counted twice.
+        guard tail.read(url.path, restart: { roll = CodexRollout() }, line: { roll.apply($0, dayStart: startISO) }) else { return }
+        files[url.path] = (tail, roll)
     }
 }
 
@@ -93,13 +85,13 @@ extension StatsRenderer {
     static func drawCodex(_ c: CGContext, bounds: CGRect, stats s: CodexStats.Snapshot, session path: String) -> ChipRow {
         var row = ChipRow(c, bounds: bounds, x: bounds.minX + 54)
         let w = DetailsRenderer.width
-        row.chip("CODEX PLAN", s.plan.isEmpty ? "not known yet" : s.plan.prefix(1).uppercased() + s.plan.dropFirst(), dim: s.plan.isEmpty)
+        row.chip("CODEX PLAN", s.plan.isEmpty ? "not known yet" : CodexRollout.planName(s.plan), dim: s.plan.isEmpty)
         if s.limits.isEmpty {
             row.chip("PLAN USAGE", "not known yet", dim: true)
         } else {
             for (i, l) in s.limits.enumerated() {
                 let name = CodexRollout.name(minutes: l.minutes)
-                let label = l.reset.map { "\(name) ↻\(DetailsRenderer.resetIn($0))" } ?? name, value = "\(Int(l.used.rounded()))%"
+                let label = l.reset.map { "\(name) ↻\(DetailsRenderer.resetIn($0))" } ?? name, value = "\(SK.whole(l.used.rounded()))%"
                 let bar = max(40, ceil(w(label, ChipRow.labelFont) - w(value, ChipRow.valueFont)) - 6)
                 row.chip(label, value, gauge: l.used / 100, gaugeWidth: bar, joined: i > 0)
             }

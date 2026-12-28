@@ -31,7 +31,7 @@ Check for private details before you post. Screenshots and logs can show your na
 
 Please don't describe a security problem in a public issue. That includes any way to approve a request without a click, hide part of a command, or get past a warning you'd expect Sidekick to show.
 
-Use **Report a vulnerability** on the [Security page](https://github.com/MuhammadAnwar16/sidekick/security). If that button isn't there, open an issue that only says you'd like to report a security problem, with no details, and we'll arrange a private way to talk.
+[SECURITY.md](SECURITY.md) says what counts and what Sidekick promises. Use **Report a vulnerability** on the [Security page](https://github.com/MuhammadAnwar16/sidekick/security). If that button isn't there, open an issue that only says you'd like to report a security problem, with no details, and we'll arrange a private way to talk.
 
 A risky command that simply isn't in the warning list yet can be a normal issue. The list is never complete.
 
@@ -41,7 +41,7 @@ Open an issue and start with the problem: what were you doing, and what got in t
 
 ## Set up
 
-You need macOS 12 or later, Claude Code, and Apple's Command Line Tools (`xcode-select --install`). There are no other dependencies, and no Xcode project.
+You need macOS 12 or later, Claude Code or Codex (or both), and Apple's Command Line Tools (`xcode-select --install`). There are no other dependencies, and no Xcode project.
 
 1. [Fork the repository](https://github.com/MuhammadAnwar16/sidekick/fork).
 2. Get your copy and run the tests:
@@ -53,16 +53,16 @@ You need macOS 12 or later, Claude Code, and Apple's Command Line Tools (`xcode-
    ./build.sh test
    ```
 
-   This takes about a minute. The tests use a temporary folder, not your Claude settings.
+   This takes a minute or two. The tests write only to a temporary folder and change none of your settings. Some of them open the app's pages, which read your own Claude and Codex files the way the app does.
 
 3. To try your build for real:
 
    ```bash
-   ./install.sh --dry-run   # shows the settings it would write
+   ./install.sh --dry-run   # shows the hooks it would add
    ./install.sh             # builds, tests, installs and starts it
    ```
 
-   This replaces any Sidekick you already have and adds its hooks to `~/.claude/settings.json`, after saving a backup. `./install.sh --uninstall` takes it all out again.
+   This stops and replaces any Sidekick you already have, and adds its hooks to `~/.claude/settings.json` (and to `~/.codex/hooks.json` if you have Codex), after saving a backup of each. `./install.sh --uninstall` takes it all out again, except those backups.
 
 macOS treats every build as a different app, so it may ask for its permissions again.
 
@@ -119,6 +119,7 @@ Sidekick can answer permission requests for Claude Code, so people have to be ab
 5. **Voice stays on the Mac.** Offline recognition only, and no audio is saved.
 6. **No new dependencies.** It builds with what comes from Apple.
 7. **Leave other settings alone.** Only touch Sidekick's own entries in Claude's settings, and always back up first.
+8. **Don't trust files from elsewhere.** Transcripts, session notes, pet packs and project folders can hold anything. Read them with `SK.file`, `SK.text` or `FileTail` (a size limit, and no pipes or folders), check where a path really leads with `SK.resolved`, turn numbers into whole ones with `SK.whole` or `SK.sane`, and pass names through `SK.label` before drawing them.
 
 ## Test it
 
@@ -138,8 +139,8 @@ Every test must pass. There are no automatic checks on GitHub yet, so please run
 No Touch Bar? After running the tests, this draws the pages into PNG files:
 
 ```bash
-mkdir -p /tmp/sidekick-pages
-build/t/app --snapshot /tmp/sidekick-pages
+PAGES="$(mktemp -d)"     # a new folder of your own, not a fixed name in /tmp
+build/t/app --snapshot "$PAGES" && open "$PAGES"
 ```
 
 The Stats picture uses your own account and numbers, so check it before you share it.
