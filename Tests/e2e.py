@@ -10,7 +10,7 @@ def check(ok, what):
     if not ok: bad.append(what)
 def env(entry="cli"):
     e = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}
-    return {**e, "SK_ROOT": S, "CLAUDE_CODE_ENTRYPOINT": entry}
+    return {**e, "SK_ROOT": S, "CLAUDE_CODE_ENTRYPOINT": entry, "SK_PAGE_WIDTH": os.environ.get("SK_PAGE_WIDTH", "443")}   # the 13-inch Touch Bar's width, whatever Mac this is
 def start(event, sid="s1", entry="cli", arg=(), **kw):
     p = subprocess.Popen([T + "/hook", *arg], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env(entry))
     p.stdin.write(json.dumps({"session_id": sid, "hook_event_name": event, "cwd": D, "transcript_path": "/x/t.jsonl", **kw}).encode()); p.stdin.close()
