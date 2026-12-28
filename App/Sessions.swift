@@ -463,7 +463,8 @@ enum ChipsRenderer {
         guard let c = NSGraphicsContext.current?.cgContext else { return }
         // Lines laid out once and reused, so nothing is laid out again every frame. One that is too
         // long is cut off with "…" once for each width it is drawn at.
-        let line = l.size.width <= w ? l.line : cutLine(l, s, f, alpha: alpha, width: w)
+        // A name that fits exactly can measure a hair wider than its room, from rounding: that is not "too long".
+        let line = l.size.width <= w + 0.5 ? l.line : cutLine(l, s, f, alpha: alpha, width: w)
         c.saveGState()
         c.textMatrix = CGAffineTransform(scaleX: 1, y: -1)   // the view is flipped
         c.textPosition = CGPoint(x: x, y: midY - lh / 2 + l.baseline)
