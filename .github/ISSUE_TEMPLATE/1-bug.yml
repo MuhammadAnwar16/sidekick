@@ -1,0 +1,101 @@
+name: Bug report
+description: Something doesn't work, or works differently from what the README says.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. Sidekick is looked after in spare time, so a reply can take a while.
+
+        **Check for private details before you post.** Screenshots and logs can show your name, project names, commands and file paths.
+  - type: checkboxes
+    id: first
+    attributes:
+      label: Before you start
+      options:
+        - label: I searched the [open and closed issues](https://github.com/MuhammadAnwar16/sidekick/issues?q=is%3Aissue) and didn't find this one.
+          required: true
+        - label: This is not a security problem. Those are [reported privately](https://github.com/MuhammadAnwar16/sidekick/security/advisories/new).
+          required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+      placeholder: |
+        I asked Claude Code to run the tests. The Touch Bar showed "Working" and never showed the request.
+        I expected Yes and No buttons.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen again
+      description: The shortest list you can find. Say so if it only happens sometimes.
+      placeholder: |
+        1. Open VS Code with one Claude Code session
+        2. Ask it to run `npm test`
+        3. Look at the Touch Bar
+    validations:
+      required: true
+  - type: dropdown
+    id: tool
+    attributes:
+      label: Which tool were you using?
+      multiple: true
+      options:
+        - Claude Code
+        - Codex
+        - Neither (the problem is in Sidekick itself or its installer)
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where were you using it?
+      multiple: true
+      options:
+        - Terminal
+        - VS Code
+        - The Claude app
+        - Another terminal or editor (say which below)
+    validations:
+      required: true
+  - type: dropdown
+    id: view
+    attributes:
+      label: Where does Sidekick show?
+      options:
+        - On the Touch Bar
+        - At the top of the screen (a Mac without a Touch Bar)
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac model and macOS version
+      description: Apple menu → About This Mac.
+      placeholder: MacBook Pro 13-inch, M1, 2020, macOS 27.1
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Tool versions
+      description: What `claude --version` and `codex --version` print, for the ones you use.
+      placeholder: Claude Code 2.1.353, Codex 0.179.0
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Sidekick version
+      description: Run `git rev-parse --short HEAD` in your copy of Sidekick, or give the release you installed.
+      placeholder: cc2c20b
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Pictures and anything else
+      description: Drag pictures in here. ⇧⌘6 saves a picture of the Touch Bar to your desktop.

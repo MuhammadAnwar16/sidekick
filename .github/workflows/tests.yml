@@ -1,0 +1,54 @@
+# Builds Sidekick and runs every test on GitHub's Macs, for each pull request and each change to main.
+# It is the same command a contributor runs: ./build.sh test
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# The tests only read the code. They get no other access, and no secrets.
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces the run before it.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false   # one Mac failing shouldn't hide what the others say
+      matrix:
+        include:
+          - { os: macos-26,       name: "macOS 26, Apple silicon" }
+          - { os: macos-15,       name: "macOS 15, Apple silicon" }
+          - { os: macos-15-intel, name: "macOS 15, Intel" }
+    steps:
+      # Named by its exact commit, so a moved tag can't change what runs here.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Show this Mac and its tools
+        run: |
+          sw_vers
+          uname -m
+          xcrun swiftc --version
+          python3 --version
+
+      - name: Check the scripts
+        run: |
+          sh -n build.sh
+          sh -n install.sh
+          bash -n scripts/icon.sh
+          bash -n scripts/social.sh
+          python3 -I -c 'import ast, sys; [ast.parse(open(f).read(), f) for f in sys.argv[1:]]' scripts/settings.py Tests/e2e.py Tests/shots.py
+
+      - name: Build and test
+        run: ./build.sh test

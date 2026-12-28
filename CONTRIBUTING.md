@@ -8,16 +8,16 @@ Sidekick is a small project looked after in spare time, so a reply can take a wh
 
 ## Ways to help
 
-- **Test it on your Mac.** Sidekick has only been tested on a 13-inch M1 MacBook Pro with macOS 27. Reports from Intel Macs, other Touch Bar models, Macs without a Touch Bar and older macOS versions are especially useful, even when everything works.
+- **Test it on your Mac.** Sidekick has only been tested on a 13-inch M1 MacBook Pro with macOS 27. Reports from Intel Macs, other Touch Bar models, Macs without a Touch Bar and older macOS versions are especially useful, even when everything works. There is a [short form](https://github.com/MuhammadAnwar16/sidekick/issues/new?template=3-tested.yml) for it.
 - **Pick an issue.** Look for [good first issue](https://github.com/MuhammadAnwar16/sidekick/labels/good%20first%20issue) or [help wanted](https://github.com/MuhammadAnwar16/sidekick/labels/help%20wanted).
 - **Improve the README.** If something confused you, it will confuse someone else.
 - **Fix a known limit.** They are listed in the [README](README.md#known-limits).
 
-Small fixes can go straight to a pull request. For anything bigger, [open an issue](https://github.com/MuhammadAnwar16/sidekick/issues/new) first, so you don't spend time on something that won't be merged.
+Small fixes can go straight to a pull request. For anything bigger, [open an issue](https://github.com/MuhammadAnwar16/sidekick/issues/new/choose) first, so you don't spend time on something that won't be merged.
 
 ## Report a bug
 
-[Search the issues](https://github.com/MuhammadAnwar16/sidekick/issues?q=is%3Aissue) first. If it's new, include:
+[Search the issues](https://github.com/MuhammadAnwar16/sidekick/issues?q=is%3Aissue) first. If it's new, open a [bug report](https://github.com/MuhammadAnwar16/sidekick/issues/new?template=1-bug.yml). The form asks for:
 
 - what you did, what you expected and what happened
 - your Mac model and macOS version (Apple menu → About This Mac)
@@ -37,7 +37,7 @@ A risky command that simply isn't in the warning list yet can be a normal issue.
 
 ## Suggest a feature
 
-Open an issue and start with the problem: what were you doing, and what got in the way? Then describe your idea. A sketch helps, because the Touch Bar is only 30 points tall.
+Open a [feature idea](https://github.com/MuhammadAnwar16/sidekick/issues/new?template=2-idea.yml) and start with the problem: what were you doing, and what got in the way? Then describe your idea. A sketch helps, because the Touch Bar is only 30 points tall.
 
 ## Set up
 
@@ -85,6 +85,8 @@ macOS treats every build as a different app, so it may ask for its permissions a
 | `scripts/settings.py` | Adds and removes the hooks in Claude's and Codex's settings |
 | `App/AppIcon.svg`, `AppIcon-small.svg`, `scripts/icon.sh` | The app icon's drawings, and the script that rebuilds `AppIcon.icns` from them |
 | `Tests/` | Unit tests, end-to-end tests and the README pictures |
+| `.github/` | The issue and pull request forms, and the tests GitHub runs (`workflows/tests.yml`) |
+| `docs/social-preview.html`, `scripts/social.sh` | The picture shown when a link to the repository is shared |
 
 **How a permission request travels:** Claude Code runs `sidekick-hook`, which passes the request to the app through a private socket. The app shows it, you answer, and the helper hands your answer back. If anything goes wrong, the helper prints nothing and Claude's own prompt decides.
 
@@ -127,7 +129,7 @@ Sidekick can answer permission requests for Claude Code, so people have to be ab
 ./build.sh test
 ```
 
-Every test must pass. There are no automatic checks on GitHub yet, so please run this yourself before each push.
+Every test must pass. GitHub runs the same command on each pull request, on Apple silicon and Intel Macs with macOS 15 and 26. Please run it yourself before each push as well: it is quicker than waiting, and GitHub's Macs have no Touch Bar to try a change on.
 
 | You changed | Also do this |
 |---|---|
@@ -151,7 +153,7 @@ The Stats picture uses your own account and numbers, so check it before you shar
 git push -u origin fix-session-order
 ```
 
-Then open a pull request to `main`, and say:
+Then open a pull request to `main`. The form asks you to say:
 
 - what it changes and why, with `Fixes #12` if there's an issue
 - how you tested it, with your Mac model and macOS version

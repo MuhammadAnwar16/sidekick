@@ -1,0 +1,48 @@
+name: Feature idea
+description: Suggest something new, or a better way to do something Sidekick already does.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Start with the problem, not the answer: it often leads to a better idea than the first one.
+
+        Some things won't be added, because people have to be able to trust Sidekick. The [rules that don't bend](https://github.com/MuhammadAnwar16/sidekick/blob/main/CONTRIBUTING.md#rules-that-dont-bend) list them: for example, nothing is approved without a click, and there is no network code.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What were you doing, and what got in the way?
+      placeholder: I run three sessions at once. When one finishes I can't tell which, because all three buttons say "Claude".
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: A sketch helps, because the Touch Bar is only 30 points tall.
+      placeholder: Show the folder name on each session button.
+    validations:
+      required: true
+  - type: dropdown
+    id: tool
+    attributes:
+      label: Which tool is it for?
+      multiple: true
+      options:
+        - Claude Code
+        - Codex
+        - Both
+        - Another tool (say which above)
+    validations:
+      required: true
+  - type: textarea
+    id: other
+    attributes:
+      label: Other ways you thought of
+      description: Anything you tried or ruled out, and why.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Would you like to build it?
+      options:
+        - label: I'd like to open a pull request for this.

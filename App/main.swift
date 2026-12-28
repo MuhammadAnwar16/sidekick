@@ -559,6 +559,10 @@ final class MascotView: NSView {
     /// (2008 px, not 2170) about 81 pt less, and the switcher buttons would be dropped if the page didn't shrink.
     /// Override with `defaults write local.sidekick.app pageWidth -float <pt>`.
     static let fullWidth: CGFloat = {
+        #if SK_TESTING
+        // The tests name the width, so they see the same pages on any Mac, with a Touch Bar or without.
+        if let w = ProcessInfo.processInfo.environment["SK_PAGE_WIDTH"].flatMap(Double.init), w >= 300, w <= 1200 { return CGFloat(w) }
+        #endif
         if let w = UserDefaults.standard.object(forKey: "pageWidth") as? Double, w >= 300, w <= 1200 { return CGFloat(w) }
         return smallTouchBar ? 443 : 528   // plus 8 and the four page buttons (124)
     }()
