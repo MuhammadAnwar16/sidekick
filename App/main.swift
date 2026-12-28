@@ -483,13 +483,13 @@ final class StatusModel {
     static func label(for tool: String) -> String {
         switch tool {
         case "": return "Thinking"
-        case "Bash", "BashOutput", "KillShell": return "Running a command"
-        case "Edit", "MultiEdit", "Write", "NotebookEdit": return "Editing files"
+        case "Bash", "BashOutput", "KillShell", "exec_command": return "Running a command"
+        case "Edit", "MultiEdit", "Write", "NotebookEdit", "apply_patch": return "Editing files"
         case "Read": return "Reading files"
         case "Grep", "Glob", "LS": return "Searching the code"
         case "WebFetch", "WebSearch": return "Browsing the web"
-        case "Task", "Agent": return "Running a subagent"
-        case "TodoWrite": return "Planning"
+        case "Task", "Agent", "spawn_agent": return "Running a subagent"
+        case "TodoWrite", "update_plan": return "Planning"
         default: return tool.hasPrefix("mcp__") ? "Using a tool" : tool
         }
     }
@@ -1379,6 +1379,7 @@ if CommandLine.arguments.contains("--view") {      // which sessions the bar wou
 if CommandLine.arguments.contains("--states") { let m = StatusModel(); m.tick(); print(m.sessions.map { $0.id + ":" + $0.state }.sorted().joined(separator: " ")); exit(0) }
 if let i = CommandLine.arguments.firstIndex(of: "--snapshot") { snapshot(to: CommandLine.arguments[i + 1]); exit(0) }
 if let i = CommandLine.arguments.firstIndex(of: "--mascots") { mascotSheets(to: CommandLine.arguments[i + 1]); exit(0) }
+if let i = CommandLine.arguments.firstIndex(of: "--gallery") { mascotGallery(to: CommandLine.arguments[i + 1]); exit(0) }
 #endif
 let delegate = AppDelegate()
 app.delegate = delegate
