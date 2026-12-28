@@ -93,13 +93,20 @@ class Dictation {
         observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: eng, queue: .main) { [weak self] _ in
             if mine == self?.run { self?.finish() }
         }
-        limit = Timer.scheduledTimer(withTimeInterval: Self.longest, repeats: false) { [weak self] _ in self?.finish() }
+        limit = Self.after(Self.longest) { [weak self] in self?.finish() }
         state = .listening
     }
 
     private func restartQuiet() {
         quiet?.invalidate()
-        quiet = Timer.scheduledTimer(withTimeInterval: Self.quietAfter, repeats: false) { [weak self] _ in self?.finish() }
+        quiet = Self.after(Self.quietAfter) { [weak self] in self?.finish() }
+    }
+
+    /// A timer that also runs while a menu is open or a button is held, so the microphone always goes off on time.
+    private static func after(_ seconds: Double, _ work: @escaping () -> Void) -> Timer {
+        let t = Timer(timeInterval: seconds, repeats: false) { _ in work() }
+        RunLoop.main.add(t, forMode: .common)
+        return t
     }
 
     private func microphoneOff() {

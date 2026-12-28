@@ -81,16 +81,19 @@ final class ApprovalCenter {
             guard n > 0, data.count + n <= SK.maxMessage else { return }
             data.append(contentsOf: buf[0..<n])
         }
-        guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let sid = o["sid"] as? String else { return }
+        // A session's id becomes a file name, so only a plain one is taken. The helper sends nothing else.
+        guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let sid = o["sid"] as? String,
+              !sid.isEmpty, sid == SK.clean(sid) else { return }
         if o["kind"] as? String == "clear" {
             let digest = o["digest"] as? String
             DispatchQueue.main.async { self.dismiss { $0.sid == sid && (digest == nil || $0.digest == digest) } }
             return
         }
-        guard o["kind"] as? String == "ask", let id = o["id"] as? String, let tool = o["tool"] as? String,
+        guard o["kind"] as? String == "ask", let id = o["id"] as? String, !id.isEmpty, id.utf8.count <= 128, let tool = o["tool"] as? String,
+              !tool.isEmpty, tool == SK.clean(tool, extra: "."),
               let input = o["input"] as? [String: Any], !Request.needsSession.contains(tool) else { return }
         let agent = o["agent"] as? String == "codex" ? "codex" : "claude"
-        let a = Approval(id: id, sid: sid, tool: tool, cwd: o["cwd"] as? String ?? "", digest: o["digest"] as? String ?? "", agent: agent,
+        let a = Approval(id: id, sid: sid, tool: tool, cwd: String((o["cwd"] as? String ?? "").prefix(1024)), digest: String((o["digest"] as? String ?? "").prefix(64)), agent: agent,
                          text: Request.text(tool: tool, input: input, who: agent == "codex" ? "Codex" : "Claude"),
                          risks: Request.risks(tool: tool, input: input), at: Date(), fd: fd)
         let added = DispatchQueue.main.sync { () -> Bool in

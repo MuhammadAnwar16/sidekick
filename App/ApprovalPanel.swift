@@ -24,6 +24,7 @@ final class ApprovalPanel: NSObject, NSTextFieldDelegate {
     private(set) var writing = false   // the reason box is open
     private(set) var current: Approval?
     private var armed = false        // a risky request needs a second click
+    private var long = false         // more text than the box shows at once: also a second click
     private var readyAt = 0.0
     /// The request, yes or no, and your reason for a no (empty without one).
     var onAnswer: ((Approval, Bool, String) -> Void)?
@@ -56,6 +57,7 @@ final class ApprovalPanel: NSObject, NSTextFieldDelegate {
         text.backgroundColor = NSColor(white: 0, alpha: 0.35)
         text.autoresizingMask = [.width]
         text.isVerticallyResizable = true
+        text.baseWritingDirection = .leftToRight     // a command reads from the left, whatever letters it holds
         text.textContainer?.widthTracksTextView = true
         scroll.documentView = text
         scroll.hasVerticalScroller = true
@@ -109,16 +111,23 @@ final class ApprovalPanel: NSObject, NSTextFieldDelegate {
     func fill(_ a: Approval, session: String, count: Int) {
         let isNew = a.id != current?.id
         current = a
-        title.stringValue = "\(Self.ask(a.tool)) · \(Request.visible(session, keepLines: false))" + (count > 1 ? "   (1 of \(count))" : "")
+        // The count comes first: a long session name is cut off at the end, and must not take it along.
+        title.stringValue = (count > 1 ? "(1 of \(count))  " : "") + "\(Self.ask(a.tool)) · \(Request.visible(String(session.prefix(60)), keepLines: false))"
         folder.stringValue = Request.visible(a.cwd, keepLines: false)
         reason.placeholderString = "What should \(a.who) do instead?"
         guard isNew else { return }
         stopWriting()   // a reason written for one request is never sent with another
         armed = false
-        warning.stringValue = "⚠ " + a.risks.joined(separator: " · ")
-        warning.isHidden = a.risks.isEmpty
-        text.string = a.text.full
-        text.textColor = .labelColor
+        show(a.text)
+        // Text that runs below the box could keep its worst part out of sight. It gets a warning, and a second click.
+        view.layoutSubtreeIfNeeded()
+        if let lm = text.layoutManager, let tc = text.textContainer {
+            lm.ensureLayout(for: tc)
+            long = lm.usedRect(for: tc).height + 2 * text.textContainerInset.height > scroll.contentSize.height + 1
+        } else { long = true }
+        let warnings = a.risks + (long ? ["Longer than this box: scroll to read all of it"] : [])
+        warning.stringValue = "⚠ " + warnings.joined(separator: " · ")
+        warning.isHidden = warnings.isEmpty
         text.scrollToBeginningOfDocument(nil)
         allow.title = "Allow once"
         // A moment before the buttons work, so a click meant for something else doesn't land on a new request.
@@ -128,6 +137,21 @@ final class ApprovalPanel: NSObject, NSTextFieldDelegate {
             guard let self, self.current?.id == a.id else { return }
             for b in [self.allow, self.deny, self.why] { b.isEnabled = true }
         }
+    }
+
+    /// The request's own text in plain type, Sidekick's headings in another face and colour.
+    private func show(_ t: RequestText) {
+        let fromLeft = NSMutableParagraphStyle()
+        fromLeft.baseWritingDirection = .leftToRight        // every line starts at the left, whatever letters it begins with
+        fromLeft.alignment = .left
+        let s = NSMutableAttributedString(string: t.full, attributes: [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular),
+                                                                      .foregroundColor: NSColor.labelColor, .paragraphStyle: fromLeft])
+        let length = (t.full as NSString).length
+        for h in t.headings where h.lowerBound >= 0 && h.upperBound <= length && h.lowerBound < h.upperBound {
+            s.addAttributes([.font: NSFont.systemFont(ofSize: 11, weight: .bold), .foregroundColor: NSColor.systemTeal],
+                            range: NSRange(location: h.lowerBound, length: h.count))
+        }
+        text.textStorage?.setAttributedString(s)
     }
 
     func show() {
@@ -264,7 +288,7 @@ final class ApprovalPanel: NSObject, NSTextFieldDelegate {
 
     @objc private func tapAllow() {
         guard !writing, let a = current, CACurrentMediaTime() >= readyAt else { return }
-        if !a.risks.isEmpty, !armed {
+        if !a.risks.isEmpty || long, !armed {
             armed = true
             allow.title = "Yes, allow it"
             readyAt = CACurrentMediaTime() + 0.5   // a double-click isn't two decisions
@@ -357,6 +381,15 @@ extension ApprovalPanel {
         ready(); p.why.performClick(nil); p.speak.performClick(nil); p.hide(); check(!mic.isOn, "window closed: microphone off")
         p.fill(b, session: "b", count: 1); ready(); p.why.performClick(nil); p.speak.performClick(nil); mic.onText?("stop"); p.deny.performClick(nil)
         check(!mic.isOn && got.count == 1 && got[0] == (b.id, false, "stop"), "sending stops the microphone and sends what you saw")
+        // text that doesn't fit in the box
+        let tall = Approval.sample(tool: "Write", input: ["file_path": "/a", "content": String(repeating: "line\n", count: 60) + "rm -rf ~"], sid: "c")
+        got = []; p.fill(tall, session: "c", count: 1); ready()
+        p.allow.performClick(nil); check(got.isEmpty && !p.warning.isHidden && p.warning.stringValue.contains("scroll"), "longer than the box: a warning, and the first click only asks again")
+        ready(); p.allow.performClick(nil); check(got.count == 1 && got[0].1, "longer than the box: the second click allows")
+        got = []; p.fill(a, session: "a", count: 1); ready(); p.allow.performClick(nil)
+        check(got.count == 1 && got[0].1 && p.warning.isHidden, "a short safe request takes one click, with no warning")
+        p.fill(a, session: String(repeating: "long name ", count: 30), count: 3)
+        check(p.title.stringValue.hasPrefix("(1 of 3)") && p.title.stringValue.count < 120, "the count of waiting requests comes before a long session name")
         return bad
     }
 }

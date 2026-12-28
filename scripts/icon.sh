@@ -14,8 +14,11 @@ SET="$TMP/AppIcon.iconset"
 mkdir "$SET"
 
 for name in AppIcon AppIcon-small; do
+  # A drawing is only a picture: Chrome is kept off the network and without extensions while it renders one.
   "$CHROME" --headless=new --user-data-dir="$TMP/chrome" --window-size=1024,1024 \
     --default-background-color=00000000 --hide-scrollbars \
+    --disable-extensions --no-first-run --disable-background-networking --disable-sync --disable-component-update \
+    --host-resolver-rules="MAP * ~NOTFOUND" \
     --screenshot="$TMP/$name.png" "file://$PWD/App/$name.svg" >/dev/null 2>&1
   [ -s "$TMP/$name.png" ] || { echo "Could not draw App/$name.svg" >&2; exit 1; }
 done

@@ -29,15 +29,23 @@ enum CommandCatalog {
     ]
     private static let coreCount = 8
 
+    /// Codex's own commands, most useful first: the ones its "/" menu lists in a terminal, without the ones
+    /// for debugging Codex itself and without /delete, which is not one to have a finger's width from /diff.
+    static let codex: [SlashCommand] = [
+        "compact", "new", "model", "status", "diff", "review", "resume", "plan", "mention", "usage", "init", "clear",
+        "fork", "recap", "copy", "export", "permissions", "approve", "skills", "memories", "hooks", "mcp", "agents",
+        "goal", "rename", "pets", "theme", "config", "statusline", "ide", "apps", "plugins", "worktree", "app", "side",
+        "btw", "ps", "stop", "keymap", "vim", "title", "warnings", "feedback", "logout", "quit",
+    ].map { SlashCommand(name: $0, kind: .builtin) }
+
     /// Everything you can type after "/" in this session: built-ins, the project's commands and
     /// skills (listed by the hook), yours in ~/.claude, then enabled plugins' skills.
     static func load(desktop: Bool, projectCommands: [String]) -> [SlashCommand] {
         var out: [SlashCommand] = []
         var seen = Set<String>()
         func add(_ name: String, _ kind: SlashCommand.Kind) {
-            let n = String(name.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || "-_:.".unicodeScalars.contains($0) })
-            guard !n.isEmpty, seen.insert(n).inserted else { return }
-            out.append(SlashCommand(name: n, kind: kind))
+            guard typable(name), seen.insert(name).inserted else { return }
+            out.append(SlashCommand(name: name, kind: kind))
         }
         let builtins = Self.builtins.filter { !(desktop && $0.terminalOnly) }.map(\.name)
         let core = Array(builtins.prefix(coreCount)), rest = Array(builtins.dropFirst(coreCount))
@@ -57,6 +65,15 @@ enum CommandCatalog {
             skillNames(in: mine).forEach { add("anthropic-skills:\($0)", .plugin) }
         }
         return out
+    }
+
+    /// A name Sidekick will put in front of a session: plain letters, digits and - _ . : only, starting with a letter,
+    /// and not long. Names come from files in projects and plugins, and a name with anything else in it is left out
+    /// whole (not tidied up into a different command). A leading letter also keeps a name from being an answer to a
+    /// prompt that takes a digit.
+    static func typable(_ name: String) -> Bool {
+        guard let first = name.unicodeScalars.first, first.isASCII, first.properties.isAlphabetic else { return false }
+        return name.count <= 64 && name == SK.clean(name, extra: ".:")
     }
 
     private static func markdownNames(in dir: URL) -> [String] {
@@ -101,9 +118,11 @@ enum CommandCatalog {
 
     /// The `key: value` lines between the leading `---` markers of a markdown file.
     private static func frontmatter(_ url: URL) -> [String: String] {
-        guard let fh = FileHandle(forReadingAtPath: url.path) else { return [:] }
-        defer { try? fh.close() }
-        guard let s = String(data: fh.readData(ofLength: 4096), encoding: .utf8), s.hasPrefix("---") else { return [:] }
+        // Only the start of an ordinary file: a folder or a pipe named SKILL.md is passed over.
+        guard let f = SK.openFile(url.path) else { return [:] }
+        defer { close(f.fd) }
+        let s = String(decoding: SK.bytes(f.fd, from: 0, max: 4096), as: UTF8.self)
+        guard s.hasPrefix("---") else { return [:] }
         var out: [String: String] = [:]
         for line in s.split(separator: "\n").dropFirst() {
             if line.hasPrefix("---") { break }
@@ -118,7 +137,7 @@ enum CommandCatalog {
     /// Enabled plugins (from ~/.claude/settings.json) and where each is installed.
     private static func enabledPlugins(_ claude: URL) -> [(String, URL)] {
         func json(_ name: String) -> [String: Any] {
-            (try? Data(contentsOf: claude.appendingPathComponent(name)))
+            SK.file(claude.appendingPathComponent(name).path, max: 8 << 20)
                 .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
         }
         let enabled = json("settings.json")["enabledPlugins"] as? [String: Any] ?? [:]
@@ -155,6 +174,8 @@ enum KeyTyper {
 
     /// Types `text`, checking before every character that `app` is still in front. Never presses Return.
     static func type(_ text: String, into app: NSRunningApplication, done: @escaping (Bool) -> Void) {
+        // Only ever "/name": no spaces, no Return, nothing a terminal would act on by itself.
+        guard text.hasPrefix("/"), CommandCatalog.typable(String(text.dropFirst())) else { done(false); return }
         let units = Array(text.utf16)
         func next(_ i: Int) {
             guard i < units.count else { done(true); return }

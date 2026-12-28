@@ -16,7 +16,7 @@
   <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-none-2b2b2d" />
 </p>
 
-<img width="1004" alt="The whole Touch Bar: Sidekick's mascot, four session buttons and four page buttons, next to the usual brightness and volume controls" src="docs/images/touchbar.png" />
+<img width="1004" alt="The Touch Bar at work. Claude Code: ready, editing files, asking to run npm test with Yes and No buttons, then done with tests passed. The Sessions, Slash commands and Stats pages. Then Codex: its pet walks in and waves, works, asks to change a file with Review and No buttons, shows Codex's plan limits, and finishes." src="docs/images/touchbar.gif" />
 
 Sidekick sits on the Touch Bar while you work with a coding agent. It works with Claude Code in Terminal, VS Code and the Claude app, and with Codex in a terminal. On a Mac without a Touch Bar, the same pages appear at the top of the screen.
 
@@ -31,7 +31,7 @@ Sidekick sits on the Touch Bar while you work with a coding agent. It works with
 | Permission requests on the Touch Bar | Yes | Yes |
 | Approval window with warnings | Yes | Yes |
 | Plan limits, context and tokens | Yes | Yes |
-| Slash commands page | Yes | Not yet |
+| Slash commands page | Yes | Yes, its built-in commands |
 | Mascot | Sidekick's own | [Your Codex pet](#mascots) |
 | Tried in | Terminal, VS Code, the Claude app | Terminal |
 
@@ -93,6 +93,10 @@ When they don't all fit, tap **+N ›** or swipe to see the rest.
 
 Claude Code's own commands, plus the ones from your project, your `~/.claude` folder and your plugins. A tap brings Claude to the front and copies the command, so you can paste it with **⌘V**. Sidekick can also [type it for you](#typing-slash-commands). Either way, you press Return.
 
+In a Codex session the page lists Codex's commands instead, and changes with you when you go from one tool's window to the other's.
+
+<img width="1004" alt="Slash commands page for a Codex session: compact, new, model, status, diff, review" src="docs/images/codex-commands.png" />
+
 ### Stats
 
 <img width="1004" alt="Stats page: account, 5-hour limit and weekly limit with reset times, context" src="docs/images/stats.png" />
@@ -120,7 +124,7 @@ Short commands with no known risk can be answered right on the Touch Bar:
 
 <img width="1004" alt="Status page: git push --force origin main, with Review and No buttons" src="docs/images/status-review.png" />
 
-The window on your screen shows everything that would run, with a warning if it looks risky. Risky requests need two clicks to allow.
+The window on your screen shows everything that would run, with a warning if it looks risky. Risky requests need two clicks to allow, and so do ones too long to fit in the box: those tell you to scroll first. Sidekick's own headings, such as **New contents:**, are drawn in colour, so text inside a request can't pass itself off as one.
 
 <img width="520" alt="Approval window: the full command, the warning Rewrites or deletes remote git history, and the buttons Open session, Deny with reason, Deny and Allow once" src="docs/images/approval-window.png" />
 
@@ -134,6 +138,7 @@ Good to know:
 - Nothing is approved without your click. If Sidekick is closed or fails, Claude's own prompt is used.
 - It only allows once, and never adds permanent permissions.
 - The warnings catch common cases, not every harmful command. Read it before you allow it.
+- A command too long to check says so in its warning, instead of looking safe.
 - Questions and plans are left to Claude's own window.
 
 Prefer only Claude's own prompt on screen? Untick **Approvals → Show the approval window** in the menu bar icon. The Touch Bar buttons keep working.
@@ -190,26 +195,35 @@ A Claude session shows Sidekick's Claude mascot. A Codex session shows a Codex p
 | Codex, Dewey, Fireball, Rocky, Seedy, Stacky, BSOD, Null Signal | Codex sessions | Codex's own pet files on your Mac. In Codex, `/pets` fetches a pet the first time you pick it |
 | Your custom pets | Codex sessions | `~/.codex/pets` |
 
-- **Choose one** under **Display → Mascot**: match the tool of each session, always Claude, or always one Codex pet.
-- Each pet moves as it does in Codex: it idles, works, waits for you and celebrates with its own frames and timing.
+**Pick one on the Touch Bar.** On the Stats page, hold the mascot. The numbers make way for every mascot you have; tap one to switch. Swipe or tap **›** for the rest, and tap the mascot again to leave things as they are.
+
+<img width="1004" alt="Stats page with the mascot picker open: Auto, Claude, and the Codex pets Codex, Dewey, Fireball, Rocky, Seedy, Stacky and BSOD, with an arrow for more" src="docs/images/mascot-picker.png" />
+
+- **Auto** gives each session its own tool's mascot: Claude for Claude, a Codex pet for Codex. The outlined pet is the one Codex's sessions get.
+- **A pet picked while a Codex pet is on the bar** becomes Codex's pet, and Claude's sessions keep Claude. Picked at any other time, it is shown for every session.
+- **Sidekick follows your choice in Codex too.** Pick a pet there with `/pets` and Codex's sessions show that one here a few seconds later. Whichever you picked last counts.
+- The same choices are in the menu bar icon under **Display → Mascot**.
+- Each pet moves as it does in Codex, with its own frames and timing. It walks in and waves when the bar turns to Codex, takes a few steps now and then while it waits, works, asks, celebrates, and droops when an error stops the session.
 - Sidekick ships no pet pictures. The pets are OpenAI's artwork, pictured here as they appear in Sidekick. If Codex has not put any pets on your Mac, Codex sessions show the Claude mascot.
 
 ## Install
 
-You need macOS 12 or later, Claude Code, and Apple's Command Line Tools (`xcode-select --install`). Codex is optional.
+You need macOS 12 or later, Claude Code or Codex (or both), and Apple's Command Line Tools (`xcode-select --install`).
 
 There is no download yet: Sidekick is built on your Mac from this code, which takes a minute or two.
 
 ```bash
 git clone https://github.com/MuhammadAnwar16/sidekick.git ~/sidekick
 cd ~/sidekick
-./install.sh --dry-run   # optional: shows the settings it would write
+./install.sh --dry-run   # optional: shows the hooks it would add
 ./install.sh --login     # builds, tests, installs, and starts now and at every login
 ```
 
 Then restart any Claude or Codex sessions that were already open.
 
-The installer adds Sidekick's hooks and status line to `~/.claude/settings.json`, and saves a backup next to it first. If you have Codex, it also adds its hooks to `~/.codex/hooks.json`, the same way.
+The installer sets up each tool it finds. For Claude Code it adds Sidekick's hooks and status line to `~/.claude/settings.json`, and saves a backup next to it first. For Codex it adds its hooks to `~/.codex/hooks.json`, the same way. Installed the other tool later? Run `./install.sh` again.
+
+Before it changes anything, the installer reads both files. If one of them can't be edited (it isn't valid JSON, say), it stops there and tells you, with nothing changed. It runs as you, never with `sudo`.
 
 ### What macOS may ask
 
@@ -226,6 +240,8 @@ You can say no to any of them. The rest keeps working.
 1. In the menu bar icon, tick **Slash commands → Type them for me**.
 2. Allow Sidekick in **System Settings → Privacy & Security → Accessibility**.
 3. If it still copies instead of typing, quit Sidekick and open it again.
+
+Sidekick types the command's name and nothing else, and never presses Return. It types nothing while a session in that app is asking for permission, because a prompt there takes single keys as its answer. In an app with several sessions the text goes to the one you have open, so look before you press Return.
 
 ## Everyday use
 
@@ -263,23 +279,29 @@ macOS treats each new build as a different app, so it may ask for its permission
 cd ~/sidekick && ./install.sh --uninstall
 ```
 
-That removes the app, its files, its hooks (Codex's too) and its status line. Your other Claude and Codex settings stay. The folder stays too, so delete it yourself if you don't need it.
+That removes the app, its files, its options, its hooks (Codex's too) and its status line. Your other Claude and Codex settings stay. Two things are left for you to delete if you don't need them: this folder, and the backups the installer made of your settings (named `…before-sidekick-…`, next to the settings themselves).
 
 ## Privacy and security
 
-- **No network code.** To keep your plan limits current, Sidekick runs Claude Code's own `/usage`, which uses no tokens. Turn that off under **Display**.
+- **No network code.** Sidekick itself never goes online. To keep your plan limits current it runs Claude Code's own `/usage`, which uses no tokens: Claude Code then asks Anthropic for your numbers, as it does when you type `/usage` yourself. Turn that off under **Display**.
+- **It only runs your Claude Code.** The program it starts for `/usage` must be owned by you or by the system, and not be one that others can change or that sits in a shared or temporary folder. A program that a project brought along doesn't qualify.
 - **Your voice stays on your Mac.** Speech is recognised offline or not at all, and no audio is saved. The microphone turns off when you stop, pause, type, send or go back, and after a minute at most.
 - **Private files.** Only your account can open `~/.claude/sidekick`.
-- **Codex:** Sidekick reads Codex's session files and pet pictures on your Mac. It never opens the file that holds your Codex login, which is why it shows your Codex plan but not your name.
-- **No surprises in commands.** Hidden characters are shown as codes such as ⟨U+202E⟩.
+- **Codex:** Sidekick reads Codex's session files and pet pictures on your Mac, and from Codex's settings file it uses one thing: the pet you picked. It never opens the file that holds your Codex login, which is why it shows your Codex plan but not your name.
+- **Files are checked before they are read.** A session's transcript, a pet's picture and Codex's settings are opened only if they are that kind of file. A link that leads somewhere else, a pipe or a folder in a file's place is refused, and nothing is read without a size limit. That matters most for pet packs and projects you get from other people.
+- **No surprises in commands.** Hidden characters are shown as codes such as ⟨U+202E⟩. Text that reads right to left, and web addresses with look-alike letters, get a warning.
 - **What it can't do:** protect you from other software already running under your account.
+
+Found a security problem? Please report it privately: see [SECURITY.md](SECURITY.md).
 
 ## Known limits
 
 - In VS Code it brings the app forward, not the exact chat.
-- The Slash commands page is for Claude Code only.
-- Codex has been tried in Terminal only, not in its desktop app or an editor extension.
+- For Codex, the Slash commands page lists Codex's built-in commands, not skills or prompts of your own.
+- Codex has been used in Terminal. Its desktop app and editor extension were not on the test Mac. The engine both run on (`codex app-server`) was tested: Sidekick follows its sessions the same way, but a permission request from there has not been tried.
+- Codex's limits were checked on a free plan. Paid plans are handled as Codex's source code describes them, without a paid account to try them on.
 - The spinner word ("Finagling…") is Sidekick's own. Claude doesn't share the one on its screen.
+- If Codex keeps its files somewhere other than `~/.codex` (you set `CODEX_HOME`), run the installer from a shell where that is set, so the app learns where to look.
 - Spoken notes work in your Mac's language if macOS can recognise it offline, otherwise in US English.
 
 ## Roadmap
@@ -288,7 +310,7 @@ Plans, not promises:
 
 - A signed download and a Homebrew install, so nobody has to build it.
 - More tools after Claude Code and Codex. Antigravity and Cursor are the next two to look at.
-- Codex in its desktop app and editor extension.
+- Trying Codex's desktop app and editor extension for real.
 
 Want to help with one of these? See below.
 
@@ -300,7 +322,7 @@ Bug reports, ideas, code and tests on other Macs are welcome. [CONTRIBUTING.md](
 ./build.sh test   # builds and runs every test
 ```
 
-`Tests/shots.py` takes the Touch Bar pictures on this page, using made-up sessions.
+`Tests/shots.py` takes the Touch Bar pictures on this page, using made-up sessions. With `--film` it records the moving one at the top, straight from the Touch Bar.
 
 ## Credits
 

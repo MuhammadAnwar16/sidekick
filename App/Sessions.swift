@@ -22,8 +22,10 @@ enum SessionMeta {
     static func lines(_ sid: String) -> [String] {
         let now = CACurrentMediaTime()
         if let c = cache[sid], now - c.at < 2 { return c.lines }
-        let l = (try? String(contentsOf: dir.appendingPathComponent(sid), encoding: .utf8))?
-            .components(separatedBy: "\n") ?? []
+        // A session's id is a file name here, so only one that can't lead anywhere else is looked up.
+        let l = sid == SK.clean(sid) && !sid.isEmpty
+            ? SK.text(dir.appendingPathComponent(sid).path, max: 64 * 1024, follow: false)?.components(separatedBy: "\n") ?? [] : []
+        if cache.count > 500 { cache = [:] }
         cache[sid] = (now, l)
         return l
     }
@@ -66,7 +68,12 @@ enum SessionMeta {
     /// The hook's pid chain: the session's process and its ancestors.
     static func pids(_ sid: String) -> [pid_t] {
         let l = lines(sid)
-        return (l.count > 3 ? l[3] : "").split(separator: " ").compactMap { pid_t($0) }
+        return pids(in: l)
+    }
+
+    /// Process 1 starts everything and 0 or a negative number means "every process" to the system: none of them is a session.
+    static func pids(in lines: [String]) -> [pid_t] {
+        (lines.count > 3 ? lines[3] : "").split(separator: " ").prefix(40).compactMap { pid_t($0) }.filter { $0 > 1 }
     }
 
     /// False once every process in the session's pid chain has exited (tab closed, Claude killed
@@ -81,7 +88,8 @@ enum SessionMeta {
         let l = lines(sid)
         var project = l.count > 4 ? l[4] : ""
         if project.isEmpty, l.count > 1 { project = (l[1] as NSString).lastPathComponent }
-        let branch = l.count > 5 ? l[5] : ""
+        project = SK.label(project, max: 60)
+        let branch = SK.label(l.count > 5 ? l[5] : "", max: 60)
         if !branch.isEmpty, branch != "main", branch != "master" {
             return (project, String(branch.split(separator: "/").last ?? Substring(branch)))
         }
@@ -443,7 +451,7 @@ enum ChipsRenderer {
 
     /// Minutes only, so the text doesn't shift every second.
     private static func elapsedText(_ s: Double) -> String {
-        let m = Int(max(0, s)) / 60
+        let m = SK.whole(s) / 60
         if m < 1 { return "<1m" }
         return m < 60 ? "\(m)m" : "\(m / 60)h"
     }
@@ -515,7 +523,7 @@ enum ChipsRenderer {
 /// gave it, else its agent name, else its AI-written title. Read from the transcript, only the
 /// bytes added since the last read, at most every 2 seconds per session.
 enum SessionTitles {
-    private struct Entry { var offset: UInt64 = 0; var tail = Data(); var custom = "", agent = "", ai = ""; var checked = -10.0 }
+    private struct Entry { var tail = FileTail(); var custom = "", agent = "", ai = ""; var checked = -10.0 }
     private static var cache: [String: Entry] = [:]
     private static let needles = ["\"custom-title\"", "\"agent-name\"", "\"ai-title\""].map { Data($0.utf8) }
 
@@ -527,6 +535,7 @@ enum SessionTitles {
         if now - e.checked >= 2 {
             e.checked = now
             read(path, &e)
+            if cache.count > 500 { cache = [:] }
             cache[path] = e
         }
         let t = !e.custom.isEmpty ? e.custom : !e.agent.isEmpty ? e.agent : e.ai
@@ -543,34 +552,30 @@ enum SessionTitles {
         let url = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".claude/jobs/\(sid.prefix(8))/state.json")
         var name: String?
-        if let d = try? Data(contentsOf: url), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-           (o["sessionId"] as? String) == sid, let n = o["name"] as? String, !n.isEmpty {
+        if sid == SK.clean(sid), let d = SK.file(url.path, max: 1 << 20), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+           (o["sessionId"] as? String) == sid, let n = (o["name"] as? String).map({ SK.label($0) }), !n.isEmpty {
             name = n
         }
+        if jobCache.count > 500 { jobCache = [:] }
         jobCache[sid] = (now, name)
         return name
     }
 
     private static func read(_ path: String, _ e: inout Entry) {
-        guard let fh = FileHandle(forReadingAtPath: path) else { return }
-        defer { try? fh.close() }
-        let size = (try? fh.seekToEnd()) ?? 0
-        if size < e.offset { e = Entry(checked: e.checked) }   // file was rewritten
-        guard size > e.offset else { return }
-        try? fh.seek(toOffset: e.offset)
-        let new = fh.readDataToEndOfFile()
-        e.offset += UInt64(new.count)
-        var lines = (e.tail + new).split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false)
-        e.tail = Data(lines.removeLast())   // a half-written last line waits for the next read
-        for line in lines where needles.contains(where: { line.range(of: $0) != nil }) {
-            guard let o = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any] else { continue }
+        guard let real = SK.resolved(path, endings: [".jsonl"]) else { return }      // a transcript, whatever the path says
+        var tail = e.tail
+        tail.read(real, restart: { e = Entry(checked: e.checked) }) { line in
+            guard needles.contains(where: { line.range(of: $0) != nil }),
+                  let o = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { return }
+            func name(_ keys: String...) -> String? { keys.lazy.compactMap { o[$0] as? String }.first.map { SK.label($0) } }
             switch o["type"] as? String {
-            case "custom-title": e.custom = (o["customTitle"] as? String) ?? (o["title"] as? String) ?? e.custom
-            case "agent-name": e.agent = (o["agentName"] as? String) ?? e.agent
-            case "ai-title": e.ai = (o["aiTitle"] as? String) ?? e.ai
+            case "custom-title": e.custom = name("customTitle", "title") ?? e.custom
+            case "agent-name": e.agent = name("agentName") ?? e.agent
+            case "ai-title": e.ai = name("aiTitle") ?? e.ai
             default: break
             }
         }
+        e.tail = tail
     }
 }
 

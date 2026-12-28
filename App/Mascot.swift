@@ -37,6 +37,8 @@ struct Scene {
     var night = false                        // late at night: idle becomes sleeping
     var celebration: Celebration = .normal   // done: what this turn achieved
     var character: Character = .claude
+    var trouble = false                      // waiting because an error stopped the session
+    var petAge = Double.infinity             // seconds since the Codex pet came onto the bar
 }
 
 /// What Claude is doing, from the tool it is using.

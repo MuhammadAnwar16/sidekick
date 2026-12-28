@@ -120,6 +120,10 @@ try:
     r = do("look"); check(r["mood"] == "working" and r["open"] == 0, "answered here: no longer says it needs you " + r["mood"])
     a = ask("rm -rf x"); opened(); r = do("left"); check(a.poll() is None and r["open"] == 1 and r["window"] and r["flashes"] == 1, "tapping Review shows and flashes the window, nothing more")
     do("right"); check(json.loads(end(a))["hookSpecificOutput"]["decision"]["behavior"] == "deny", "tapping No denies")
+    # Holding the mascot shows the session's details over the request. No Yes or No is drawn then, so a tap must not be one.
+    a = ask("echo unseen"); opened(); r = do("details"); r2 = do("left")
+    check(r["early"] == "details" and a.poll() is None and r2["open"] == 1, "a tap on the details view answers nothing " + r["early"])
+    do("left"); check(json.loads(end(a))["hookSpecificOutput"]["decision"] == {"behavior": "allow"}, "back on the request, Yes works again")
     a = ask("touch ~/test.txt && ls -l ~/test.txt"); opened(); do("left"); check(json.loads(end(a))["hookSpecificOutput"]["decision"] == {"behavior": "allow"}, "a short safe command gets Yes")
     a = ask("echo " + "long " * 20); opened(); r = do("left"); check(a.poll() is None and r["open"] == 1 and r["flashes"] == 2, "a command too long to show gets Review"); do("right"); end(a)
     a = ask("sleep 99"); opened(); a.kill(); time.sleep(0.3); r = do("look"); check(r["mood"] == "working", "answered in Claude: no longer says it needs you " + r["mood"])
@@ -149,6 +153,13 @@ try:
     for m in many[1:]: run("SessionEnd", sid=m)
     check(do("more look") and do("more")["early"] == "no more button", "no + button when they all fit")
     run("SessionEnd", sid=many[0])
+    # the Slash commands page lists the commands of the tool you would be typing into
+    run("UserPromptSubmit"); time.sleep(1.1)    # the Claude session was left waiting above, and a waiting one comes first
+    run("UserPromptSubmit", "c1", "", ("codex",), prompt="hi"); time.sleep(2.2); a = do("cmds")["early"]
+    time.sleep(1.1); run("UserPromptSubmit"); time.sleep(2.2); b = do("cmds")["early"]
+    check(a == "compact new model" and b == "compact clear context", f"Slash commands: Codex's for a Codex session, Claude Code's for a Claude one ({a} | {b})")
+    run("Stop", "c1", "", ("codex",))
+    r = do("mascots")["early"].split(); check(r[:2] == ["auto", "claude"], f"Stats: holding the mascot offers Auto, Claude and the pets on this Mac ({len(r) - 2})")
     ui.stdin.close(); ui.wait(10)
     if os.path.exists(SOCK): os.unlink(SOCK)
 
@@ -163,8 +174,24 @@ try:
         open(tr, "w").write(json.dumps({"type": "user", "timestamp": stamp, "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user for tool use]"}]}}) + "\n")
         run("UserPromptSubmit", sid, transcript_path=tr)
     esc("new", time.time() + 1); esc("old", time.time() - 60)
-    got = subprocess.run([T + "/app", "--states"], env=env(), capture_output=True, text=True, timeout=30).stdout
+    # Files that aren't what a session says they are: a pipe and a folder as transcripts, a link to a private file, numbers that aren't times.
+    os.mkfifo(ROOT + "/pipe.jsonl"); os.mkdir(ROOT + "/dir.jsonl"); open(ROOT + "/secret.json", "w").write('{"type":"custom-title","customTitle":"LEAKED"}\n'); os.symlink(ROOT + "/secret.json", ROOT + "/link.jsonl")
+    for sid in ("pipe", "dir", "link"): run("UserPromptSubmit", sid, transcript_path=f"{ROOT}/{sid}.jsonl")
+    for i, text in enumerate(["working inf inf inf Bash", "working nan 1 2 Bash", "working 1e300 1e300 1e300 Bash", "working -5 -5 -5 Bash", f"working {int(time.time())} -1e308 {int(time.time())} Bash"]): open(f"{S}/sessions/wild{i}", "w").write(text + "\n")
+    open(S + "/sessions/we ird", "w").write(f"working {int(time.time())} {int(time.time())} {int(time.time())} Bash\n")
+    t = time.time(); p = subprocess.run([T + "/app", "--states"], env=env(), capture_output=True, text=True, timeout=30); got = p.stdout
     check("new:idle" in got and "old:working" in got, "Esc is read from the transcript, an old one is ignored " + got.strip())
+    check(p.returncode == 0 and time.time() - t < 10 and all(x + ":working" in got for x in ("pipe", "dir", "link")) and "wild" not in got and "ird" not in got, "a pipe, a folder or wild numbers in a session's files neither stop nor stall the app " + got.strip())
+    open(ROOT + "/named.jsonl", "w").write('{"type":"custom-title","customTitle":"Named\\u202e\\nhere"}\n'); run("UserPromptSubmit", "named", transcript_path=ROOT + "/named.jsonl")
+    got = subprocess.run([T + "/app", "--view"], env=env(), capture_output=True, text=True, timeout=30).stdout
+    check("Named here" in got and "LEAKED" not in got, "a session's name is read from its transcript and tidied, never from a link to another kind of file")
+    for sid in ("pipe", "dir", "link", "named"): run("SessionEnd", sid)
+    # what the app is willing to run, and to type
+    tr = T + "/trust"; [os.makedirs(f"{tr}/{d}") for d in ("good", "open", "shared")]     # not in a temporary folder: nothing there is trusted
+    for d, mode in (("good", 0o755), ("open", 0o777), ("shared", 0o755)): open(f"{tr}/{d}/claude", "w").write("#!/bin/sh\n"); os.chmod(f"{tr}/{d}/claude", mode)
+    os.chmod(tr + "/shared", 0o777); open(tr + "/good/data", "w").write("x"); os.chmod(tr + "/good/data", 0o644); os.symlink(tr + "/good/claude", tr + "/good/link")
+    got = subprocess.run([T + "/app", "--trust-test", os.path.realpath(tr)], env=env(), capture_output=True, text=True, timeout=30).stdout.strip()
+    check(got == "trust ok", "what may be run for you, and typed for you: " + got)
 
     # installer
     st = ROOT + "/settings.json"; mine = {"model": "opus", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "say hi"}]}]}, "permissions": {"deny": ["Read(.env)"]}}
@@ -173,13 +200,31 @@ try:
     check(open(st).read() == one, "installing twice changes nothing more")
     check(any(open(ROOT + "/" + x).read() == orig for x in os.listdir(ROOT) if "before-sidekick" in x), "original settings backed up")
     inst("remove"); check(json.load(open(st)) == mine, "uninstall restores your settings")
-    open(st, "w").write("{broken"); check(inst("add").returncode != 0 and open(st).read() == "{broken", "broken settings are left alone")
+    open(st, "w").write("{broken"); check(inst("add").returncode != 0 and inst("check").returncode != 0 and open(st).read() == "{broken", "broken settings are left alone")
+    for odd in ('{"hooks": {"Stop": "x"}}', '{"hooks": {"Stop": [{"hooks": "x"}]}}', '[]'):
+        open(st, "w").write(odd); check(inst("add").returncode != 0 and inst("remove").returncode != 0 and open(st).read() == odd, "settings laid out another way are left alone: " + odd)
+    # a hook of your own that only mentions the helper is yours
+    wrap = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": 'date >> ~/log; "$HOME/.claude/sidekick/bin/sidekick-hook"'}]}]}, "env": {"API_KEY": "secret-123"}}
+    json.dump(wrap, open(st, "w")); r = subprocess.run([sys.executable, "-I", D + "/scripts/settings.py", "add", st, "--dry-run"], capture_output=True, text=True)
+    check("secret-123" not in r.stdout and set(json.loads(r.stdout)) == {"hooks", "statusLine"} and json.load(open(st)) == wrap, "a dry run shows only the parts Sidekick adds, none of your other settings")
+    inst("add"); inst("remove"); check(json.load(open(st)) == wrap and inst("check").returncode == 0, "a hook of yours that mentions the helper is not removed")
+    check(not [x for x in os.listdir(ROOT) if x.startswith("tmp")], "no half-written files are left beside your settings")
     cx = ROOT + "/codex/hooks.json"; theirs = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "say done"}]}]}}
     def cinst(a): return subprocess.run([sys.executable, "-I", D + "/scripts/settings.py", a, cx, "--codex"], capture_output=True, text=True)
     cinst("add"); new = json.load(open(cx))["hooks"]
     check(all(g["hooks"][0]["command"].endswith("sidekick-hook\" codex") for v in new.values() for g in v) and "statusLine" not in json.load(open(cx)), "Codex: hooks file is created with the Codex helper, no status line")
     cinst("remove"); check(json.load(open(cx)) == {}, "Codex: uninstall leaves no hooks of ours")
     json.dump(theirs, open(cx, "w")); cinst("add"); cinst("remove"); check(json.load(open(cx)) == theirs, "Codex: your own hooks are kept")
+    # which tools the installer sets up: a home folder with only Codex, only Claude Code, or neither
+    def dry(home, *dirs):
+        for d in dirs: os.makedirs(f"{ROOT}/{home}/{d}")
+        os.makedirs(f"{ROOT}/{home}", exist_ok=True)
+        return subprocess.run(["/bin/sh", D + "/install.sh", "--dry-run"], capture_output=True, text=True, env={"PATH": "/usr/bin:/bin", "HOME": f"{ROOT}/{home}"}).stdout
+    desktop = os.path.isdir("/Applications/Claude.app")   # the Claude app counts as Claude being there
+    a, b, c = dry("h1", ".codex"), dry("h2", ".claude/projects"), dry("h3")
+    check('sidekick-hook\\" codex' in a and (desktop or ("statusLine" not in a and "Claude Code was not found" in a)), "installer: with only Codex, only Codex is set up")
+    check("statusLine" in b and " codex" not in b and "statusLine" in c and " codex" not in c, "installer: with only Claude Code, or neither, Claude Code is set up")
+    check(not os.path.exists(ROOT + "/h1/.claude") and not os.path.exists(ROOT + "/h3/.claude"), "installer: a dry run writes nothing")
 finally:
     shutil.rmtree(ROOT, ignore_errors=True)
 print("all end-to-end tests passed" if not bad else f"{len(bad)} FAILED: {bad}"); sys.exit(bool(bad))

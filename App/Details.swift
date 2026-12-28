@@ -33,9 +33,8 @@ struct SessionDetails: Equatable {
 /// Reads transcripts incrementally (only the bytes appended since the last read).
 final class TranscriptReader {
     private struct Cache {
-        var offset: UInt64 = 0
+        var tail = FileTail()
         var details = SessionDetails()
-        var tail = Data()
     }
     private var cache: [String: Cache] = [:]
     private let iso: ISO8601DateFormatter = {
@@ -44,21 +43,15 @@ final class TranscriptReader {
         return f
     }()
 
-    /// nil until the session's first message, when its transcript is created.
+    /// nil until the session's first message, when its transcript is created. The path comes from the session, so
+    /// it is only read if it leads to a transcript (a .jsonl file), whatever it says.
     func details(transcript path: String) -> SessionDetails? {
-        guard let fh = FileHandle(forReadingAtPath: path) else { return nil }
-        defer { try? fh.close() }
+        guard let real = SK.resolved(path, endings: [".jsonl"]) else { return nil }
         var c = cache[path] ?? Cache()
-        let size = (try? fh.seekToEnd()) ?? 0
-        if size < c.offset { c = Cache() }   // file was rewritten
-        if size > c.offset {
-            try? fh.seek(toOffset: c.offset)
-            let new = fh.readDataToEndOfFile()
-            c.offset += UInt64(new.count)
-            var lines = (c.tail + new).split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false)
-            c.tail = Data(lines.removeLast())   // keep any half-written last line for next time
-            for line in lines where !line.isEmpty { apply(Data(line), to: &c) }
-        }
+        var tail = c.tail
+        guard tail.read(real, restart: { c.details = SessionDetails() }, line: { apply($0, to: &c) }) else { return nil }
+        c.tail = tail
+        if cache.count > 1000 { cache = [:] }
         cache[path] = c
         return c.details
     }
@@ -80,9 +73,9 @@ final class TranscriptReader {
         guard obj["type"] as? String == "assistant", let msg = obj["message"] as? [String: Any],
               let model = msg["model"] as? String, model != "<synthetic>" else { return }   // synthetic: error notices, not replies
         let u = msg["usage"] as? [String: Any] ?? [:]
-        let n = { (k: String) in (u[k] as? Int) ?? 0 }
-        c.details.model = model
-        c.details.effort = obj["effort"] as? String ?? ""
+        let n = { (k: String) in min(1_000_000_000, max(0, (u[k] as? Int) ?? 0)) }   // three of them add up without overflowing
+        c.details.model = SK.label(model, max: 60)
+        c.details.effort = SK.label(obj["effort"] as? String ?? "", max: 20)
         c.details.lastReply = (obj["timestamp"] as? String).flatMap(iso.date)
         let ctx = n("input_tokens") + n("cache_read_input_tokens") + n("cache_creation_input_tokens")
         if ctx > 0 { c.details.contextTokens = ctx }
@@ -91,7 +84,7 @@ final class TranscriptReader {
 
 func compactTokens(_ n: Int) -> String {
     if n >= 1_000_000 { return String(format: n % 1_000_000 == 0 ? "%.0fM" : "%.1fM", Double(n) / 1_000_000) }
-    if n >= 1000 { return "\(Int((Double(n) / 1000).rounded()))k" }
+    if n >= 1000 { return "\(SK.whole((Double(n) / 1000).rounded()))k" }
     return "\(n)"
 }
 
@@ -134,20 +127,20 @@ struct Limits {
         guard let reply = d.lastReply,
               let saved = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date,
               saved > reply.addingTimeInterval(-10),   // else left over from before the session moved elsewhere
-              let data = try? Data(contentsOf: url),
+              let data = SK.file(url.path, max: 1 << 20, follow: false),
               let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         var l = Limits()
         if let w = o["context_window"] as? [String: Any], !(w["current_usage"] is NSNull),
            let id = (o["model"] as? [String: Any])?["id"] as? String,
            SessionDetails.baseModel(id) == SessionDetails.baseModel(d.model) {
-            l.contextLimit = (w["context_window_size"] as? Int).flatMap { $0 > 0 ? $0 : nil }
+            l.contextLimit = (w["context_window_size"] as? Int).flatMap { $0 > 0 && $0 < 1_000_000_000 ? $0 : nil }
         }
         // Replies bring new numbers, so they must be saved after the latest one. The file is also rewritten
         // without new numbers, so their age counts from that reply.
         if mine, saved >= reply, now.timeIntervalSince(reply) <= freshFor, let rl = o["rate_limits"] as? [String: Any] {
             func window(_ key: String) -> (Double, Double)? {
-                guard let w = rl[key] as? [String: Any], let used = (w["used_percentage"] as? NSNumber)?.doubleValue,
-                      let reset = (w["resets_at"] as? NSNumber)?.doubleValue, reset > now.timeIntervalSince1970 else { return nil }
+                guard let w = rl[key] as? [String: Any], let used = SK.sane((w["used_percentage"] as? NSNumber)?.doubleValue, max: 1000),
+                      let reset = SK.sane((w["resets_at"] as? NSNumber)?.doubleValue), reset > now.timeIntervalSince1970 else { return nil }
                 return (used, reset)
             }
             if let (used, reset) = window("five_hour") { l.fiveHour = used; l.fiveReset = reset }
@@ -199,7 +192,7 @@ enum DetailsRenderer {
         }
         // Plan limits: one group, each a progress bar with its label and reset time on top.
         func limit(_ name: String, _ used: Double, _ reset: Double, joined: Bool) {
-            let label = "\(name) ↻\(resetIn(reset))", value = "\(Int(used.rounded()))%"
+            let label = "\(name) ↻\(resetIn(reset))", value = "\(SK.whole(used.rounded()))%"
             let bar = max(44, ceil(width(label, labelFont) - width(value, valueFont)) - 6)
             chip(label, value, gauge: used / 100, gaugeWidth: bar, joined: joined)
         }
@@ -213,7 +206,7 @@ enum DetailsRenderer {
     }
 
     static func resetIn(_ epoch: Double) -> String {
-        let m = Int(max(0, epoch - Date().timeIntervalSince1970) / 60)
+        let m = SK.whole((epoch - Date().timeIntervalSince1970) / 60)
         if m >= 24 * 60 { return "\(m / 1440)d\(m % 1440 / 60)h" }
         return m >= 60 ? "\(m / 60)h\(m % 60)m" : "\(m)m"
     }
@@ -222,7 +215,7 @@ enum DetailsRenderer {
         let h: CGFloat = 6
         c.setFillColor(CGColor(gray: 1, alpha: 0.18))
         c.fill(CGRect(x: x, y: y, width: w, height: h))
-        let p = min(1, max(0, pct))
+        let p = pct.isFinite ? min(1, max(0, pct)) : 0
         let color: CGColor = p < 0.6 ? CGColor(srgbRed: 0.55, green: 0.82, blue: 0.49, alpha: 1)
             : p < 0.85 ? CGColor(srgbRed: 0.95, green: 0.76, blue: 0.31, alpha: 1)
             : CGColor(srgbRed: 0.91, green: 0.40, blue: 0.36, alpha: 1)
@@ -233,6 +226,7 @@ enum DetailsRenderer {
     static func text(_ s: String, _ f: NSFont, _ col: NSColor, at p: NSPoint, maxWidth: CGFloat = .greatestFiniteMagnitude) {
         let para = NSMutableParagraphStyle()
         para.lineBreakMode = .byTruncatingTail
+        para.baseWritingDirection = .leftToRight     // a line starts at the left whatever letters it holds
         let a = NSAttributedString(string: s, attributes: [.font: f, .foregroundColor: col, .paragraphStyle: para])
         if maxWidth < .greatestFiniteMagnitude {
             a.draw(with: NSRect(x: p.x, y: p.y, width: maxWidth, height: f.pointSize + 5), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])

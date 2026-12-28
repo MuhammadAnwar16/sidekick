@@ -22,7 +22,7 @@ final class IslandPanel: NSPanel {
 
 final class Island: NSObject {
     struct Geometry {
-        var screen: NSScreen
+        var frame: CGRect      // the screen it sits on
         var band: CGFloat      // height of the menu bar / notch
         var notch: CGFloat     // width of the notch, 0 without one
         var hasNotch: Bool { notch > 0 }
@@ -92,11 +92,12 @@ final class Island: NSObject {
         if #available(macOS 12, *),
            let s = screens.first(where: { $0.safeAreaInsets.top > 0 }),
            let l = s.auxiliaryTopLeftArea, let r = s.auxiliaryTopRightArea {
-            return Geometry(screen: s, band: s.safeAreaInsets.top, notch: max(0, s.frame.width - l.width - r.width))
+            return Geometry(frame: s.frame, band: s.safeAreaInsets.top, notch: max(0, s.frame.width - l.width - r.width))
         }
-        let s = screens.first ?? NSScreen.main!
+        // With the lid shut and no display there is no screen at all for a moment: any size will do until one is back.
+        guard let s = screens.first ?? NSScreen.main else { return Geometry(frame: CGRect(x: 0, y: 0, width: 1440, height: 900), band: 24, notch: 0) }
         let menuBar = s.frame.maxY - s.visibleFrame.maxY
-        return Geometry(screen: s, band: menuBar >= 20 ? menuBar : 24, notch: 0)
+        return Geometry(frame: s.frame, band: menuBar >= 20 ? menuBar : 24, notch: 0)
     }
 
     @objc private func screensChanged() { layout(animate: false) }
@@ -109,7 +110,7 @@ final class Island: NSObject {
         stripTop.constant = geometry.band + 6
         let w = expanded ? max(collapsedWidth, stripWidth + 2 * Self.pad) : collapsedWidth
         let h = expanded ? geometry.band + 6 + 30 + 10 : geometry.band
-        let sf = geometry.screen.frame
+        let sf = geometry.frame
         let f = NSRect(x: (sf.midX - w / 2).rounded(), y: sf.maxY - h, width: w, height: h)
         if animate {
             NSAnimationContext.runAnimationGroup { ctx in
