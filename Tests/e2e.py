@@ -193,6 +193,13 @@ try:
     got = subprocess.run([T + "/app", "--trust-test", os.path.realpath(tr)], env=env(), capture_output=True, text=True, timeout=30).stdout.strip()
     check(got == "trust ok", "what may be run for you, and typed for you: " + got)
 
+    # the release: one version number, everywhere
+    import plistlib
+    version = open(D + "/VERSION").read().strip(); info = plistlib.load(open(D + "/build/Sidekick.app/Contents/Info.plist", "rb"))
+    check(info["CFBundleShortVersionString"] == version and info.get("SKCommit", "x") != "", f"the app carries the version in the VERSION file ({version})")
+    check(f"\n## {version} " in open(D + "/CHANGELOG.md").read(), "the changelog has an entry for this version")
+    check(f"--branch v{version} " in open(D + "/README.md").read(), "the README installs this version")
+
     # installer
     st = ROOT + "/settings.json"; mine = {"model": "opus", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "say hi"}]}]}, "permissions": {"deny": ["Read(.env)"]}}
     def inst(a): return subprocess.run([sys.executable, "-I", D + "/scripts/settings.py", a, st], capture_output=True, text=True)

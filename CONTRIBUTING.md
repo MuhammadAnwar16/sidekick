@@ -4,7 +4,7 @@ Thanks for helping! Bug reports, ideas, code, documentation and testing on other
 
 Sidekick is a small project looked after in spare time, so a reply can take a while.
 
-**Contents:** [Ways to help](#ways-to-help) · [Report a bug](#report-a-bug) · [Suggest a feature](#suggest-a-feature) · [Set up](#set-up) · [Find your way around](#find-your-way-around) · [Make a change](#make-a-change) · [Rules that don't bend](#rules-that-dont-bend) · [Test it](#test-it) · [Open a pull request](#open-a-pull-request) · [Using AI](#using-ai)
+**Contents:** [Ways to help](#ways-to-help) · [Report a bug](#report-a-bug) · [Suggest a feature](#suggest-a-feature) · [Set up](#set-up) · [Find your way around](#find-your-way-around) · [Make a change](#make-a-change) · [Rules that don't bend](#rules-that-dont-bend) · [Test it](#test-it) · [Open a pull request](#open-a-pull-request) · [Using AI](#using-ai) · [Releases](#releases)
 
 ## Ways to help
 
@@ -22,7 +22,7 @@ Small fixes can go straight to a pull request. For anything bigger, [open an iss
 - what you did, what you expected and what happened
 - your Mac model and macOS version (Apple menu → About This Mac)
 - your Claude Code version (`claude --version`), and where you use it: Terminal, VS Code or the Claude app
-- the Sidekick commit you're on (`git rev-parse --short HEAD`)
+- your Sidekick version: the line above **Quit Sidekick** in the menu bar icon's menu
 - a screenshot, if it's something you can see. **⇧⌘6** saves a picture of the Touch Bar
 
 Check for private details before you post. Screenshots and logs can show your name, project names, commands and file paths.
@@ -83,6 +83,7 @@ macOS treats every build as a different app, so it may ask for its permissions a
 | `Helper/main.swift` | `sidekick-hook`, the small program Claude Code runs |
 | `Shared/Shared.swift` | Code used by both, including the risk warnings |
 | `scripts/settings.py` | Adds and removes the hooks in Claude's and Codex's settings |
+| `VERSION`, `CHANGELOG.md` | The version number the build uses, and what changed in each release |
 | `App/AppIcon.svg`, `AppIcon-small.svg`, `scripts/icon.sh` | The app icon's drawings, and the script that rebuilds `AppIcon.icns` from them |
 | `Tests/` | Unit tests, end-to-end tests and the README pictures |
 | `.github/` | The issue and pull request forms, and the tests GitHub runs (`workflows/tests.yml`) |
@@ -103,6 +104,7 @@ git switch -c fix-session-order upstream/main
 - **Mind the battery.** Sidekick runs all day. Avoid timers and repeated file reads when nothing is changing.
 - **Keep macOS 12 working.** Put newer features behind `if #available`.
 - **Update the README** when you change what people see or do.
+- **Add a line to the changelog** for anything a user would notice, under **Unreleased** at the top of `CHANGELOG.md`. Add that heading if it isn't there.
 
 Write commit messages that say what changes for the user:
 
@@ -171,6 +173,15 @@ Before you submit:
 ## Using AI
 
 AI tools are welcome. Much of Sidekick was written with Claude Code. You are still responsible for what you send: read every line, test it on a real Mac, be able to explain it, and say in the pull request that you used AI.
+
+## Releases
+
+Releases are made by the maintainer, from `main`. You don't need to do any of this for a pull request.
+
+1. Put the new number in `VERSION`, and in the two commands in the README that name a release.
+2. In `CHANGELOG.md`, turn **Unreleased** into that number and today's date.
+3. Run `./build.sh test`. It fails if the app, the changelog and the README don't name the same version.
+4. Merge that to `main`, then tag it `v` plus the number (`v0.1.0`) and publish a GitHub release with the changelog's section as its notes.
 
 ## Be kind
 

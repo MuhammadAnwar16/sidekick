@@ -12,7 +12,7 @@ Please don't put the details in a public issue.
 
 If that button isn't there, open an issue that only says you'd like to report a security problem, with no details, and a private way to talk will be arranged.
 
-Sidekick is looked after by one person in their spare time. You will get an answer, and a fix for a real problem comes before any other work on the project. Fixes go into `main`; there are no older versions to patch.
+Sidekick is looked after by one person in their spare time. You will get an answer, and a fix for a real problem comes before any other work on the project. Fixes go into `main` and then into a new release. Only the latest release gets them: older ones are not patched.
 
 ## What counts
 

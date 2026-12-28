@@ -28,7 +28,6 @@ cat > "$APP/Contents/Info.plist" <<'P'
   <key>CFBundleExecutable</key><string>Sidekick</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.0</string>
   <key>LSUIElement</key><true/>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>NSAppleEventsUsageDescription</key><string>To bring the Terminal tab of a Claude session to the front when you tap it.</string>
@@ -36,6 +35,17 @@ cat > "$APP/Contents/Info.plist" <<'P'
   <key>NSSpeechRecognitionUsageDescription</key><string>To turn your spoken note into text. It happens on this Mac; nothing is sent to Apple.</string>
 </dict></plist>
 P
+# The version comes from the VERSION file. A build that isn't exactly that release also notes its commit,
+# so the menu can show which code is running and a bug report can name it.
+VERSION="$(cat VERSION)"
+case "$VERSION" in ''|*[!0-9.]*) echo "VERSION must be a number like 0.1.0."; exit 1 ;; esac
+COMMIT=""
+if [ "$(git rev-parse --show-toplevel 2>/dev/null)" = "$PWD" ]; then
+  [ "$(git describe --tags --exact-match HEAD 2>/dev/null)" = "v$VERSION" ] || COMMIT="$(git rev-parse --short HEAD 2>/dev/null || true)"
+  [ -z "$(git status --porcelain 2>/dev/null)" ] || COMMIT="${COMMIT:+$COMMIT+}changes"
+fi
+/usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string $VERSION" -c "Add :CFBundleVersion string $VERSION" "$APP/Contents/Info.plist"
+[ -z "$COMMIT" ] || /usr/libexec/PlistBuddy -c "Add :SKCommit string $COMMIT" "$APP/Contents/Info.plist"
 cat > "$OUT/entitlements.plist" <<'P'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
