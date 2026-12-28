@@ -57,6 +57,12 @@ enum SessionMeta {
         return ["claude", "node"].contains(String(cString: buf))
     }
 
+    /// Which tool the session runs in: "claude" or "codex".
+    static func agent(_ sid: String) -> String {
+        let l = lines(sid)
+        return l.count > 9 && l[9] == "codex" ? "codex" : "claude"
+    }
+
     /// The hook's pid chain: the session's process and its ancestors.
     static func pids(_ sid: String) -> [pid_t] {
         let l = lines(sid)
@@ -129,6 +135,11 @@ extension StatusModel {
         // Forget taps on sessions that have since moved on or ended.
         seenDone = seenDone.filter { id, since in sessions.contains { $0.id == id && $0.state == "done" && $0.since == since } }
         seenAt = seenAt.filter { seenDone[$0.key] != nil }
+        // With both tools at work, Codex's sessions say so.
+        let codex = Set(out.map(\.chip.sessionId).filter { SessionMeta.agent($0) == "codex" })
+        if !codex.isEmpty, codex.count < out.count {
+            for i in out.indices where codex.contains(out[i].chip.sessionId) { out[i].chip.name = "Codex · " + out[i].chip.name }
+        }
         // Within a group, the one that has been in that state longest comes first.
         return out.sorted { a, b in
             if a.chip.kind != b.chip.kind { return a.chip.kind.rawValue < b.chip.kind.rawValue }

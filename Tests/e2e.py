@@ -61,6 +61,13 @@ try:
     check(out == {"behavior": "allow"} and a.poll() is None, "yes reaches only the request it was for")
     srv.say("allow nonsense"); srv.say("deny " + ids["echo a"])
     check(json.loads(end(a))["hookSpecificOutput"]["decision"]["behavior"] == "deny", "no is passed on")
+    # Codex sends the same events through "sidekick-hook codex", with none of Claude Code's environment.
+    run("SessionStart", "c1", "", ("codex",), source="startup"); run("UserPromptSubmit", "c1", "", ("codex",), prompt="hi")
+    check(state("c1")[0] == "working" and open(S + "/meta/c1").read().split("\n")[9] == "codex" and open(S + "/meta/s1").read().split("\n")[9] == "claude", "a Codex session is tracked and marked as Codex")
+    c = start("PermissionRequest", "c1", "", ("codex",), tool_name="Bash", tool_input={"command": "echo codex"}); srv.until(lambda l: [x for x in l if x["line"] == "echo codex"])
+    srv.say("allow " + [x for x in srv.now if x["line"] == "echo codex"][0]["id"]); check(json.loads(end(c))["hookSpecificOutput"] == {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}, "a Codex request is asked here and answered in Codex's format")
+    run("Stop", "c1", "", ("codex",)); check(state("c1")[0] == "done", "Codex finishing means done")
+    srv.until(lambda l: not l)
     a = ask("echo c"); srv.until(lambda l: len(l) == 1)
     run("PostToolUse", tool_name="Bash", tool_input={"command": "other"}); check(a.poll() is None, "another tool finishing doesn't settle it")
     run("PostToolUse", tool_name="Bash", tool_input={"command": "echo c"}); check(end(a) == b"" and srv.until(lambda l: not l), "answered in Claude: request goes away, nothing approved")
@@ -118,9 +125,10 @@ try:
     a = ask("sleep 99"); opened(); a.kill(); time.sleep(0.3); r = do("look"); check(r["mood"] == "working", "answered in Claude: no longer says it needs you " + r["mood"])
     time.sleep(1.1); run("PreToolUse", tool_name="AskUserQuestion", tool_input={}); r = do("look"); check(r["mood"] == "waiting", "a later question does need you")
     # the Stats page
-    do("nav 3"); time.sleep(1); a = do("more look")["stats"]; b = do("more")["stats"]; c = do("more")["stats"]
+    def stats(c): return [x.split(" ↻")[0] for x in do(c)["stats"]]   # without the countdown, which changes as the test runs
+    do("nav 3"); time.sleep(1); a = stats("more look"); b = stats("more"); c = stats("more")
     check(a and "TOKENS TODAY" in a + b and "SESSIONS" in a + b and c == a, f"Stats: the arrow shows the rest, then goes back {a} {b}")
-    check(do("swipe -200")["stats"] != a and do("swipe 400")["stats"] == a, "Stats: swiping scrolls")
+    check(stats("swipe -200") != a and stats("swipe 400") == a, "Stats: swiping scrolls")
     # more sessions than fit
     do("nav 1")
     many = [f"m{i}" for i in range(9)]
@@ -166,6 +174,12 @@ try:
     check(any(open(ROOT + "/" + x).read() == orig for x in os.listdir(ROOT) if "before-sidekick" in x), "original settings backed up")
     inst("remove"); check(json.load(open(st)) == mine, "uninstall restores your settings")
     open(st, "w").write("{broken"); check(inst("add").returncode != 0 and open(st).read() == "{broken", "broken settings are left alone")
+    cx = ROOT + "/codex/hooks.json"; theirs = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "say done"}]}]}}
+    def cinst(a): return subprocess.run([sys.executable, "-I", D + "/scripts/settings.py", a, cx, "--codex"], capture_output=True, text=True)
+    cinst("add"); new = json.load(open(cx))["hooks"]
+    check(all(g["hooks"][0]["command"].endswith("sidekick-hook\" codex") for v in new.values() for g in v) and "statusLine" not in json.load(open(cx)), "Codex: hooks file is created with the Codex helper, no status line")
+    cinst("remove"); check(json.load(open(cx)) == {}, "Codex: uninstall leaves no hooks of ours")
+    json.dump(theirs, open(cx, "w")); cinst("add"); cinst("remove"); check(json.load(open(cx)) == theirs, "Codex: your own hooks are kept")
 finally:
     shutil.rmtree(ROOT, ignore_errors=True)
 print("all end-to-end tests passed" if not bad else f"{len(bad)} FAILED: {bad}"); sys.exit(bool(bad))

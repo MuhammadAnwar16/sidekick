@@ -1,6 +1,7 @@
 import Foundation
 
 // sidekick-hook: what Claude Code runs on its hooks, and (with "statusline") as its status line.
+// Codex runs it too, as "sidekick-hook codex": its hooks send the same kind of events.
 // It notes what each session is doing in ~/.claude/sidekick. For a permission request it also asks the
 // app, and passes on your answer. With no app, no answer or any error it prints nothing, and Claude's
 // own prompt decides. It can never approve anything by itself.
@@ -13,7 +14,9 @@ func str(_ k: String) -> String { input[k] as? String ?? "" }
 let sid = SK.clean(str("session_id"))
 guard !sid.isEmpty else { exit(0) }
 
-if CommandLine.arguments.dropFirst().first == "statusline" { saveStatusLine(); exit(0) }
+let mode = CommandLine.arguments.dropFirst().first ?? ""
+if mode == "statusline" { saveStatusLine(); exit(0) }
+let codex = mode == "codex"
 
 let event = str("hook_event_name")
 let tool = SK.clean(str("tool_name"), extra: ".")
@@ -84,7 +87,7 @@ func noteMilestone() {
 }
 
 /// One fact per line: transcript, folder, app, process ids, project, branch, project commands,
-/// how Claude was started, and the Claude app's own id for the session.
+/// how Claude was started, the Claude app's own id for the session, and which tool the session runs in.
 func saveMeta() {
     let fm = FileManager.default
     let cwd = str("cwd")
@@ -117,14 +120,14 @@ func saveMeta() {
         dir = (dir as NSString).deletingLastPathComponent
     }
     var commands: [String] = []
-    for root in Set([cwd, top]) where !root.isEmpty {
+    for root in Set([cwd, top]) where !root.isEmpty && !codex {
         for f in (try? fm.contentsOfDirectory(atPath: root + "/.claude/commands")) ?? [] where f.hasSuffix(".md") { commands.append(String(f.dropLast(3))) }
         for f in (try? fm.contentsOfDirectory(atPath: root + "/.claude/skills")) ?? []
         where fm.fileExists(atPath: root + "/.claude/skills/\(f)/SKILL.md") { commands.append(f) }
     }
     let lines = [str("transcript_path"), cwd, SK.clean(env["__CFBundleIdentifier"] ?? "", extra: "."), pids.joined(separator: " "),
                  project, branch, commands.sorted().map { SK.clean($0, extra: ".:") }.joined(separator: " "),
-                 SK.clean(env["CLAUDE_CODE_ENTRYPOINT"] ?? ""), SK.clean(env["CLAUDE_CODE_HOST_SESSION_ID"] ?? "")]
+                 SK.clean(env["CLAUDE_CODE_ENTRYPOINT"] ?? ""), SK.clean(env["CLAUDE_CODE_HOST_SESSION_ID"] ?? ""), codex ? "codex" : "claude"]
     SK.write(lines.map { $0.replacingOccurrences(of: "\n", with: " ") }.joined(separator: "\n") + "\n", to: SK.dir("meta") + "/" + sid)
 }
 
@@ -147,8 +150,8 @@ func saveStatusLine() {
 
 // MARK: - Talking to the app
 
-/// Scripts (claude -p, the SDK) have nobody there to answer.
-var interactive: Bool { ["cli", "claude-vscode", "claude-desktop"].contains(env["CLAUDE_CODE_ENTRYPOINT"] ?? "") }
+/// Scripts (claude -p, the SDK) have nobody there to answer. Codex only sends a request when it is about to ask a person.
+var interactive: Bool { codex || ["cli", "claude-vscode", "claude-desktop"].contains(env["CLAUDE_CODE_ENTRYPOINT"] ?? "") }
 
 func message(_ o: [String: Any]) -> Data? {
     (try? JSONSerialization.data(withJSONObject: o)).map { $0 + Data([10]) }
@@ -168,7 +171,7 @@ func ask() {
           str("permission_mode") != "dontAsk", !Request.needsSession.contains(str("tool_name")),
           let fd = SK.connectToApp() else { return }
     let id = UUID().uuidString
-    guard let d = message(["kind": "ask", "id": id, "sid": sid, "tool": str("tool_name"), "input": toolInput, "cwd": str("cwd"),
+    guard let d = message(["kind": "ask", "id": id, "sid": sid, "tool": str("tool_name"), "input": toolInput, "cwd": str("cwd"), "agent": codex ? "codex" : "claude",
                            "digest": SK.digest(tool: str("tool_name"), input: toolInput)]),
           d.count <= SK.maxMessage,   // too long to review: leave it to Claude's own prompt
           SK.sendAll(fd, d) else { return }

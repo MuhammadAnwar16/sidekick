@@ -326,14 +326,18 @@ final class StatsView: NSView, NSGestureRecognizerDelegate {
         guard let c = NSGraphicsContext.current?.cgContext else { return }
         Renderer.draw(c, bounds: NSRect(x: 0, y: 0, width: 46, height: bounds.height), scene: model.scene(), compact: true)
         let (d, l) = model.detailInfo(), usage = model.accountUsage(), account = ClaudeAccount.current()
+        let codex = model.focusCodexRollout()
+        if codex != nil { CodexStats.shared.refresh(ifOlderThan: 5) }
         let x0 = bounds.minX + 54
         // Drawn on a row as long as it needs to be, of which this much shows.
         func row(_ room: CGFloat) -> ChipRow {
             c.saveGState()
             defer { c.restoreGState() }
             c.clip(to: CGRect(x: x0, y: bounds.minY, width: room, height: bounds.height))
-            return StatsRenderer.draw(c, bounds: CGRect(x: bounds.minX - scroll, y: bounds.minY, width: 4000, height: bounds.height),
-                                      account: account, usage: usage, details: d, limits: l, today: today.totals)
+            let b = CGRect(x: bounds.minX - scroll, y: bounds.minY, width: 4000, height: bounds.height)
+            // A Codex session on the bar shows Codex's plan and numbers, a Claude session Claude's.
+            if let path = codex { return StatsRenderer.drawCodex(c, bounds: b, stats: CodexStats.shared.snapshot, session: path) }
+            return StatsRenderer.draw(c, bounds: b, account: account, usage: usage, details: d, limits: l, today: today.totals)
         }
         let room = bounds.maxX - 4 - x0 - Self.moreWidth - 6
         let r = row(room), starts = r.chips.map { $0.x + scroll - x0 }, length = r.x + scroll - x0
@@ -437,7 +441,7 @@ enum StatsRenderer {
         return row
     }
 
-    private static func ago(_ s: Double) -> String {
+    static func ago(_ s: Double) -> String {
         let m = Int(s / 60)
         if m < 60 { return "\(m)m ago" }
         if m < 24 * 60 { return "\(m / 60)h ago" }

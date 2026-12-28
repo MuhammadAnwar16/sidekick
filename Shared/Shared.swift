@@ -153,7 +153,8 @@ enum Request {
         return String(decoding: d, as: UTF8.self)
     }
 
-    static func text(tool: String, input: [String: Any]) -> RequestText {
+    /// `who` is the tool asking, for the wording: "Claude" or "Codex".
+    static func text(tool: String, input: [String: Any], who: String = "Claude") -> RequestText {
         func str(_ k: String) -> String { input[k] as? String ?? "" }
         func rest(_ used: Set<String>) -> [String: Any] { input.filter { !used.contains($0.key) } }
         func build(_ main: String, used: Set<String>, body: String = "") -> RequestText {
@@ -161,13 +162,16 @@ enum Request {
             var full = main
             if !body.isEmpty { full += "\n\n" + body }
             if !extra.isEmpty { full += "\n\nOther settings:\n" + pretty(extra) }
-            if !str("description").isEmpty { full += "\n\nClaude's description: " + str("description") }
+            if !str("description").isEmpty { full += "\n\n\(who)'s description: " + str("description") }
             return RequestText(line: visible(main, keepLines: false), full: visible(full),
                                lineIsAll: body.isEmpty && extra.isEmpty && !main.contains("\n"))
         }
         switch tool {
         case "Bash" where !str("command").isEmpty:
             return build(str("command"), used: ["command", "timeout"])
+        case "apply_patch" where !str("command").isEmpty:      // Codex edits files with one patch that can touch several
+            let files = patchFiles(str("command"))
+            return build(files.isEmpty ? "Edit files" : files.joined(separator: ", "), used: ["command"], body: "Changes:\n" + str("command"))
         case "Write":
             return build(str("file_path"), used: ["file_path", "content"], body: "New contents:\n" + str("content"))
         case "Edit":
@@ -201,11 +205,28 @@ enum Request {
     private static let privatePaths = #"(\.ssh/|\.aws/|\.gnupg/|\.netrc|\.npmrc|\.env\b|id_rsa|id_ed25519|/Keychains/|\bsecurity\s+(find|dump|export)|\.claude\.json|credentials)"#
     private static let controlPaths = #"(/\.claude/|^\.claude/|\.(zshrc|zprofile|zshenv|bashrc|bash_profile|profile|gitconfig)$|/LaunchAgents/|/LaunchDaemons/|\.git/hooks/|\.vscode/|\.mcp\.json$|^/etc/)"#
 
+    /// The files a Codex patch adds, changes, deletes or moves.
+    static func patchFiles(_ patch: String) -> [String] {
+        patch.split(separator: "\n").compactMap { line in
+            for p in ["*** Add File: ", "*** Update File: ", "*** Delete File: ", "*** Move to: "] where line.hasPrefix(p) {
+                return line.dropFirst(p.count).trimmingCharacters(in: .whitespaces)
+            }
+            return nil
+        }
+    }
+
     /// Reasons to look twice. A help for your eyes, not a guarantee: a command with no warning can still do harm.
     static func risks(tool: String, input: [String: Any]) -> [String] {
         func hit(_ s: String, _ p: String) -> Bool { s.range(of: p, options: .regularExpression) != nil }
         var out: [String] = []
         let cmd = input["command"] as? String ?? ""
+        if tool == "apply_patch" {      // a patch is file contents, not a command: judge it by the files it touches
+            let files = patchFiles(cmd)
+            if files.contains(where: { hit($0, privatePaths) }) { out.append("Touches passwords or keys") }
+            if files.contains(where: { hit($0, controlPaths) || hit($0, #"(/\.codex/|^\.codex/)"#) }) { out.append("Changes settings that can run code later") }
+            if visible(cmd) != cmd { out.append("Contains hidden characters") }
+            return out
+        }
         let path = input["file_path"] as? String ?? input["notebook_path"] as? String ?? ""
         if !cmd.isEmpty { for (p, why) in commandRisks where hit(cmd, p) { out.append(why) } }
         if hit(cmd, privatePaths) || hit(path, privatePaths) { out.append("Touches passwords or keys") }
@@ -289,4 +310,66 @@ struct RefreshPlan {
         return true
     }
     mutating func finished(updated: Bool) { failures = updated ? 0 : failures + 1 }
+}
+
+// MARK: - Codex usage
+
+/// What one Codex session file (a "rollout", under ~/.codex/sessions) says about usage. It is fed line by
+/// line, so a growing file is only ever read once. Codex writes its plan limits there with every reply.
+struct CodexRollout {
+    struct Limit: Equatable { var used: Double; var minutes: Int; var reset: Double? }
+    var totalTokens = 0             // the session's running total
+    var tokensBeforeDay = 0         // what that total was when the day began
+    var promptsToday = 0
+    var activeToday = false
+    var contextTokens = 0, contextLimit = 0
+    var model = ""
+    var plan = "", limits: [Limit] = [], limitsAt = ""      // limitsAt: when they were reported, as the file writes times
+    var tokensToday: Int { max(0, totalTokens - tokensBeforeDay) }
+
+    private static let wanted = ["\"token_count\"", "\"task_started\"", "\"turn_context\""].map { Data($0.utf8) }
+
+    /// `dayStart` is in the file's own time format (UTC, like 2026-12-28T05:37:29.196Z), so times compare as text.
+    mutating func apply(_ line: Data, dayStart: String) {
+        // Most lines are messages and tool output: those are skipped unread.
+        guard Self.wanted.contains(where: { line.range(of: $0) != nil }),
+              let o = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any], let p = o["payload"] as? [String: Any] else { return }
+        let time = o["timestamp"] as? String ?? "", today = time >= dayStart
+        func int(_ v: Any?) -> Int? { (v as? NSNumber)?.intValue }
+        switch (o["type"] as? String ?? "", p["type"] as? String ?? "") {
+        case ("turn_context", _):
+            if let m = p["model"] as? String { model = String(m.prefix(60)) }
+        case ("event_msg", "task_started"):
+            if today { promptsToday += 1; activeToday = true }
+        case ("event_msg", "token_count"):
+            if today { activeToday = true }
+            if let info = p["info"] as? [String: Any] {
+                if let t = int((info["total_token_usage"] as? [String: Any])?["total_tokens"]) { totalTokens = t; if !today { tokensBeforeDay = t } }
+                if let t = int((info["last_token_usage"] as? [String: Any])?["total_tokens"]) { contextTokens = t }
+                if let w = int(info["model_context_window"]) { contextLimit = w }
+            }
+            if let r = p["rate_limits"] as? [String: Any] {
+                var found: [Limit] = []
+                for key in ["primary", "secondary"] {
+                    guard let w = r[key] as? [String: Any], let used = (w["used_percent"] as? NSNumber)?.doubleValue else { continue }
+                    found.append(Limit(used: min(100, max(0, used)), minutes: int(w["window_minutes"]) ?? 0, reset: (w["resets_at"] as? NSNumber)?.doubleValue))
+                }
+                plan = String((r["plan_type"] as? String ?? "").prefix(24)); limits = found; limitsAt = time
+            }
+        default: break
+        }
+    }
+
+    /// "5 HOURS", "WEEK", "30 DAYS": Codex says how long each limit's period is, and plans differ.
+    static func name(minutes m: Int) -> String {
+        switch m {
+        case 300: return "5 HOURS"
+        case 1440: return "DAY"
+        case 10080: return "WEEK"
+        case let d where d > 0 && d % 1440 == 0: return "\(d / 1440) DAYS"
+        case let h where h >= 60 && h % 60 == 0: return "\(h / 60) HOURS"
+        case let x where x > 0: return "\(x) MIN"
+        default: return "LIMIT"
+        }
+    }
 }

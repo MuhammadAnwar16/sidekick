@@ -1,10 +1,14 @@
-"""Adds or removes Sidekick's hooks in Claude Code's settings. Everything else in the file is kept.
-usage: settings.py add|remove <settings.json> [--dry-run] [--no-interrupt]"""
+"""Adds or removes Sidekick's hooks in Claude Code's settings, or with --codex in Codex's hooks file.
+Everything else in the file is kept.
+usage: settings.py add|remove <settings.json or hooks.json> [--codex] [--dry-run] [--no-interrupt]"""
 import json, os, sys, tempfile, time
 
-HELPER = '"$HOME/.claude/sidekick/bin/sidekick-hook"'
+CODEX = "--codex" in sys.argv
+NAME = "Codex hooks" if CODEX else "Claude Code settings"
+HELPER = '"$HOME/.claude/sidekick/bin/sidekick-hook"' + (" codex" if CODEX else "")
 EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Notification",
           "PermissionRequest", "Stop", "StopFailure", "Interrupt", "SessionEnd"]
+if CODEX: EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest", "Stop", "Interrupt", "SessionEnd"]
 TOOL_EVENTS = {"PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest"}
 
 def ours(hook): return isinstance(hook, dict) and "/sidekick/bin/sidekick-hook" in str(hook.get("command", ""))
@@ -31,8 +35,10 @@ def add(s):
     for ev in EVENTS:
         # Claude Code before 2.1.335 shows a warning at every start about an event it doesn't know.
         if ev == "Interrupt" and "--no-interrupt" in sys.argv: continue
-        h = {"type": "command", "command": HELPER, "timeout": 600 if ev == "PermissionRequest" else 5}
+        # Codex allows its SessionEnd and Interrupt hooks 3 seconds at most.
+        h = {"type": "command", "command": HELPER, "timeout": 600 if ev == "PermissionRequest" else 3 if CODEX and ev in ("SessionEnd", "Interrupt") else 5}
         hooks.setdefault(ev, []).append({"matcher": "*", "hooks": [h]} if ev in TOOL_EVENTS else {"hooks": [h]})
+    if CODEX: return
     if "statusLine" not in s: s["statusLine"] = {"type": "command", "command": HELPER + " statusline"}
     else: print("You already have a status line, so it was left alone. 5-hour usage may not show.")
 
@@ -45,7 +51,7 @@ def main():
     if not isinstance(s, dict) or not isinstance(s.get("hooks", {}), dict): sys.exit(f"{path} has an unexpected layout. Nothing was changed.")
     before = json.dumps(s)
     {"add": add, "remove": remove}[action](s)
-    if json.dumps(s) == before: print("Claude Code settings: nothing to change."); return
+    if json.dumps(s) == before: print(NAME + ": nothing to change."); return
     new = json.dumps(s, indent=2, ensure_ascii=False) + "\n"
     if "--dry-run" in sys.argv: print(new); return
     mode = 0o600
@@ -62,6 +68,6 @@ def main():
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path))
     with os.fdopen(fd, "w", encoding="utf-8") as f: f.write(new); f.flush(); os.fsync(f.fileno())
     os.chmod(tmp, mode); os.replace(tmp, path)
-    print("Claude Code settings updated:", path)
+    print(NAME + " updated:", path)
 
 main()

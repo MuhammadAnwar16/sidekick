@@ -111,6 +111,7 @@ final class ApprovalPanel: NSObject, NSTextFieldDelegate {
         current = a
         title.stringValue = "\(Self.ask(a.tool)) · \(Request.visible(session, keepLines: false))" + (count > 1 ? "   (1 of \(count))" : "")
         folder.stringValue = Request.visible(a.cwd, keepLines: false)
+        reason.placeholderString = "What should \(a.who) do instead?"
         guard isNew else { return }
         stopWriting()   // a reason written for one request is never sent with another
         armed = false
@@ -253,6 +254,7 @@ final class ApprovalPanel: NSObject, NSTextFieldDelegate {
         case "Bash": return "Run this command?"
         case "Write": return "Write this file?"
         case "Edit", "MultiEdit", "NotebookEdit": return "Edit this file?"
+        case "apply_patch": return "Change these files?"
         case "Read": return "Read this file?"
         case "WebFetch": return "Open this page?"
         case "WebSearch": return "Search the web?"
