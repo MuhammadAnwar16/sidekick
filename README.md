@@ -32,12 +32,12 @@ Sidekick sits on the Touch Bar while you work with a coding agent. It works with
 | Approval window with warnings | Yes | Yes |
 | Plan limits, context and tokens | Yes | Yes |
 | Slash commands page | Yes | Not yet |
-| Mascot | Sidekick's own | Your Codex pet |
+| Mascot | Sidekick's own | [Your Codex pet](#mascots) |
 | Tried in | Terminal, VS Code, the Claude app | Terminal |
 
 > **A personal project, shared as it is.** It has only been tested on one Mac: a 13-inch M1 MacBook Pro with macOS 27. It can answer permission requests for Claude Code and Codex, so look through the code before you rely on it. There is no guarantee, and support may be slow or missing.
 
-**Contents:** [Pages](#the-four-pages) · [Permission requests](#permission-requests) · [Codex](#codex) · [Install](#install) · [Everyday use](#everyday-use) · [Options](#options) · [Update](#update) · [Uninstall](#uninstall) · [Privacy](#privacy-and-security) · [Known limits](#known-limits) · [Roadmap](#roadmap) · [Contributing](#contributing) · [Credits](#credits)
+**Contents:** [Pages](#the-four-pages) · [Permission requests](#permission-requests) · [Codex](#codex) · [Mascots](#mascots) · [Install](#install) · [Everyday use](#everyday-use) · [Options](#options) · [Update](#update) · [Uninstall](#uninstall) · [Privacy](#privacy-and-security) · [Known limits](#known-limits) · [Roadmap](#roadmap) · [Contributing](#contributing) · [Credits](#credits)
 
 ## The four pages
 
@@ -142,29 +142,57 @@ Prefer only Claude's own prompt on screen? Untick **Approvals → Show the appro
 
 Sidekick also follows [Codex](https://github.com/openai/codex) sessions in a terminal. This part is new: it has been used on one Mac, with Codex 0.179 on a free plan.
 
-**Sessions from both tools, side by side.** With both at work, Codex's sessions are labelled.
+A Codex session gets the same four states as a Claude one, acted out by your Codex pet.
 
-<img width="1004" alt="Sessions page: login is asking for permission, and two Codex sessions, api finished and cli working" src="docs/images/codex-sessions.png" />
+**Ready**
 
-**Permission requests.** When Codex is about to ask you, the request comes to the Touch Bar too. A change to files always offers **Review**, because the bar has room for the file names but not for what changes in them.
+<img width="1004" alt="Status page for a Codex session: the Codex pet, Ready, waiting for your prompt" src="docs/images/codex-ready.png" />
 
-<img width="913" alt="Status page for a Codex session: Change these files? src/parser.swift, with Review and No buttons" src="docs/images/codex-request.png" />
+**Working**
 
-The window shows the files and the whole change. Codex's own prompt stays in charge when Sidekick doesn't answer.
+<img width="1004" alt="Status page for a Codex session: the Codex pet at its laptop, a spinner word, editing files, 1 minute 37 seconds" src="docs/images/codex-working.png" />
+
+**Needs you**
+
+<img width="1004" alt="Status page for a Codex session: Change these files? src/parser.swift, with Review and No buttons" src="docs/images/codex-request.png" />
+
+**Done**
+
+<img width="1004" alt="Status page for a Codex session: the Codex pet, Done, all finished" src="docs/images/codex-done.png" />
+
+**Permission requests.** When Codex is about to ask you, the request comes to the Touch Bar too. A change to files always offers **Review**, because the bar has room for the file names but not for what changes in them. The window shows the files and the whole change. Codex's own prompt stays in charge when Sidekick doesn't answer.
 
 <img width="520" alt="Approval window for a Codex session: the two files and the change to them, with the buttons Open session, Deny with reason, Deny and Allow once" src="docs/images/codex-approval-window.png" />
 
+**Sessions from both tools, side by side.** With both at work, Codex's sessions are labelled.
+
+<img width="1004" alt="Sessions page: two Codex sessions, cli finished and api working, and a Claude session, website, idle" src="docs/images/codex-sessions.png" />
+
 **Stats.** Codex's plan and limits, the session's context, and today's tokens, prompts and sessions. They are read from the session files Codex keeps in `~/.codex/sessions`.
 
-<img width="913" alt="Stats page for a Codex session: Plus plan, 5-hour limit and weekly limit with reset times, and how old those numbers are" src="docs/images/codex-stats.png" />
+<img width="1004" alt="Stats page for a Codex session: Plus plan, 5-hour limit and weekly limit with reset times, and how old those numbers are" src="docs/images/codex-stats.png" />
 
-<img width="913" alt="Stats page for a Codex session, scrolled: context, tokens today, prompts and sessions" src="docs/images/codex-stats-more.png" />
+<img width="1004" alt="Stats page for a Codex session, scrolled: context, tokens today, prompts and sessions" src="docs/images/codex-stats-more.png" />
 
 **The bar follows the window you are in.** In the app running Claude it is about Claude; in the terminal running Codex it is about Codex: the mascot, the status, the Stats page and the number in the menu bar. A session that needs you shows wherever you are.
 
-**Your Codex pet.** A Codex session shows a Codex pet instead of the Claude mascot. Sidekick has no pet pictures of its own. It plays the ones Codex has put on your Mac (in Codex, `/pets` fetches a pet the first time you pick it) and your custom pets in `~/.codex/pets`. Choose one, or keep the Claude mascot, under **Display → Mascot**. The pictures above leave the pet out, because the pets are OpenAI's artwork and not Sidekick's to publish.
-
 The installer sets this up when it finds Codex. Codex runs new hooks only after you approve them, so type `/hooks` in Codex once and trust Sidekick's.
+
+## Mascots
+
+A Claude session shows Sidekick's Claude mascot. A Codex session shows a Codex pet: any of the eight that come with Codex, or a custom pet of your own.
+
+<img width="1004" alt="Nine mascots in a row, as Sidekick draws them: Claude, then the Codex pets Codex, Dewey, Fireball, Rocky, Seedy, Stacky, BSOD and Null Signal" src="docs/images/mascots.png" />
+
+| Mascot | Shown for | Where it comes from |
+|---|---|---|
+| Claude | Claude sessions | Drawn by Sidekick |
+| Codex, Dewey, Fireball, Rocky, Seedy, Stacky, BSOD, Null Signal | Codex sessions | Codex's own pet files on your Mac. In Codex, `/pets` fetches a pet the first time you pick it |
+| Your custom pets | Codex sessions | `~/.codex/pets` |
+
+- **Choose one** under **Display → Mascot**: match the tool of each session, always Claude, or always one Codex pet.
+- Each pet moves as it does in Codex: it idles, works, waits for you and celebrates with its own frames and timing.
+- Sidekick ships no pet pictures. The pets are OpenAI's artwork, pictured here as they appear in Sidekick. If Codex has not put any pets on your Mac, Codex sessions show the Claude mascot.
 
 ## Install
 

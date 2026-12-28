@@ -81,6 +81,33 @@ func mascotSheets(to dir: String) {
     if let codex = CodexPets.found().first, CodexPet.use(codex) { codexStatsPicture(to: dir) }
 }
 
+/// Every mascot Sidekick can show, side by side with its name: Claude's, then each Codex pet found under CODEX_HOME.
+/// For the README: build/t/app --gallery DIR
+func mascotGallery(to dir: String) {
+    let pets = CodexPets.found()
+    let tile = CGSize(width: 66, height: 47), k = 4, n = pets.count + 1
+    let w = Int(tile.width) * n, h = Int(tile.height)
+    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w * k, pixelsHigh: h * k, bitsPerSample: 8, samplesPerPixel: 4,
+                               hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    let c = NSGraphicsContext(bitmapImageRep: rep)!.cgContext
+    c.translateBy(x: 0, y: CGFloat(h * k)); c.scaleBy(x: CGFloat(k), y: -CGFloat(k))
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: true)
+    c.setFillColor(.black); c.fill(CGRect(x: 0, y: 0, width: w, height: h))
+    let font = NSFont.systemFont(ofSize: 8.5, weight: .medium)
+    func draw(_ i: Int, _ name: String, _ character: Character) {
+        let x = CGFloat(i) * tile.width
+        var sc = Scene(mood: .idle, t: 0.001, title: "", subtitle: ""); sc.character = character
+        Renderer.draw(c, bounds: CGRect(x: x + (tile.width - 46) / 2, y: 2, width: 46, height: 30), scene: sc, compact: true)
+        DetailsRenderer.text(name, font, NSColor(white: 1, alpha: 0.75), at: NSPoint(x: x + (tile.width - DetailsRenderer.width(name, font)) / 2, y: 33))
+    }
+    draw(0, "Claude", .claude)
+    for (i, pet) in pets.enumerated() where CodexPet.use(pet) { draw(i + 1, pet.name, .codex) }
+    NSGraphicsContext.restoreGraphicsState()
+    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/mascots.png"))
+    print("gallery", ["Claude"] + pets.map(\.name))
+}
+
 /// The Stats row for a Codex session, drawn from the session files under CODEX_HOME. Called by --mascots.
 func codexStatsPicture(to dir: String) {
     var s = CodexStats.Snapshot(), newest = "", last = ""

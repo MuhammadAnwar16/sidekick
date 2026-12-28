@@ -1,10 +1,13 @@
 """Takes the README's Touch Bar pictures: python3 Tests/shots.py APP HOOK OUT
-Everything in them is made up. Needs a Touch Bar, and the installed Sidekick stopped."""
+Everything in them is made up. Needs a Touch Bar, and the installed Sidekick stopped.
+The Codex pictures show a Codex pet only if Codex has put its pets on this Mac (in Codex: /pets)."""
 import json, os, shutil, subprocess, sys, tempfile, time
 APP, HOOK, OUT = map(os.path.abspath, sys.argv[1:4])
 R = tempfile.mkdtemp(prefix="sks", dir="/private/tmp"); H, S = R + "/home", R + "/s"
 for d in (H + "/.claude/projects/p", S + "/sessions", S + "/meta"): os.makedirs(d, 0o700)
 os.makedirs(OUT, exist_ok=True)
+PETS = os.path.expanduser("~/.codex/cache/tui-pets")   # the pets are Codex's own files: borrowed for the pictures, never copied
+if os.path.isdir(PETS): os.makedirs(H + "/.codex/cache"); os.symlink(PETS, H + "/.codex/cache/tui-pets")
 now = time.time(); iso = lambda t: time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(t))
 json.dump({"oauthAccount": {"accountUuid": "sample", "displayName": "Alex", "organizationType": "claude_max"},
            "cachedUsageUtilization": {"fetchedAtMs": now * 1000, "accountUuid": "sample", "utilization": {
@@ -39,19 +42,18 @@ off = [x for k in ("soundWaiting", "soundDone", "soundUsage", "freshUsage", "app
 stage(("website", "idle", 60, ""))
 app = subprocess.Popen([APP, "--shots"] + off, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
 def do(c): app.stdin.write(c + "\n"); app.stdin.flush(); return app.stdout.readline().strip()
-def shot(name, command, full=False, expect=None, skip=0):
+def shot(name, command, full=False, expect=None):
     do("look"); state = do(command)
     assert expect is None or state == expect, f"{name}: {state}, not {expect}"; raw = R + "/raw.png"
     subprocess.run(["screencapture", "-x", "-b", raw], check=True)
     if full: shutil.copy(raw, f"{OUT}/{name}.png")
-    else:   # only Sidekick's part of a 13-inch Touch Bar. skip: leave out this much on the left, where the mascot is
-        subprocess.run(["sips", "-c", "60", str(1150 - skip), "--cropOffset", "0", str(126 + skip), raw, "--out", f"{OUT}/{name}.png"], check=True, capture_output=True)
+    else:   # only Sidekick's part of a 13-inch Touch Bar
+        subprocess.run(["sips", "-c", "60", "1150", "--cropOffset", "0", "126", raw, "--out", f"{OUT}/{name}.png"], check=True, capture_output=True)
     print(name, "|", state)
 def ask(command, sid="website", tool="Bash", codex=False):
     p = subprocess.Popen([HOOK] + ["codex"] * codex, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env={**env, "CLAUDE_CODE_ENTRYPOINT": "cli"})
     p.stdin.write(json.dumps({"hook_event_name": "PermissionRequest", "session_id": sid, "tool_name": tool, "tool_input": {"command": command}, "cwd": "/Users/alex/" + sid}).encode()); p.stdin.close(); return p
 PATCH = "*** Begin Patch\n*** Update File: src/parser.swift\n@@\n-    return nil\n+    return try parse(line)\n*** End Patch\n"
-MASCOT = 104   # Codex pictures start after the mascot: a Codex session shows a Codex pet, and those pictures are not ours to publish
 try:
     assert app.stdout.readline().strip() == "READY"
     shot("status-ready", "page 0")
@@ -63,9 +65,12 @@ try:
     stage(*four); shot("sessions", "page 1"); shot("touchbar", "page 1", full=True); shot("session-details", "hold billing")
     stage(*four, *[(n, "working", 60, "Read") for n in ("api-docs", "mobile-app", "data-import", "newsletter")]); do("page 0"); shot("sessions-more", "page 1")
     stage(("website", "working", 95, "Edit")); shot("commands", "page 2"); shot("stats", "page 3"); shot("stats-more", "end")
-    stage(("login", "waiting", 42, "Bash"), ("api", "done", 130, "", "codex"), ("cli", "working", 300, "apply_patch", "codex")); do("page 0"); shot("codex-sessions", "page 1")
-    stage(("parser", "working", 95, "apply_patch", "codex")); do("page 3"); shot("codex-stats", "page 3", skip=MASCOT); shot("codex-stats-more", "end", skip=MASCOT)
-    a = ask(PATCH, "parser", "apply_patch", codex=True); shot("codex-request", "page 0", expect="waiting 0 1", skip=MASCOT); a.kill(); a.wait()
+    codex = lambda state, ago, tool="": stage(("parser", state, ago, tool, "codex"))
+    codex("idle", 60); shot("codex-ready", "page 0")
+    codex("working", 95, "apply_patch"); shot("codex-working", "page 0"); do("page 3"); shot("codex-stats", "page 3"); shot("codex-stats-more", "end")
+    a = ask(PATCH, "parser", "apply_patch", codex=True); shot("codex-request", "page 0", expect="waiting 0 1"); a.kill(); a.wait()
+    codex("done", 2); shot("codex-done", "page 0")
+    stage(("api", "working", 300, "Bash", "codex"), ("cli", "done", 130, "", "codex"), ("website", "idle", 900, "")); do("page 0"); shot("codex-sessions", "page 1")
 finally:
     app.stdin.close()
     try: app.wait(5)
