@@ -329,13 +329,18 @@ extension ApprovalPanel {
     static func selfTest() -> [String] {
         var bad: [String] = [], got: [(String, Bool, String)] = []
         func check(_ ok: Bool, _ what: String) { if !ok { bad.append(what) } }
-        func ready() { RunLoop.main.run(until: Date().addingTimeInterval(0.75)) }
         final class Fake: Dictation {
             override func start() { set(.listening) }
             override func finish() { set(.off) }
             override func cancel() { set(.off) }
         }
         let mic = Fake(), p = ApprovalPanel(dictation: mic)
+        /// Waits out the moment in which the buttons don't work yet. On a busy Mac that moment can end late, so it waits for the buttons themselves.
+        func ready() {
+            let giveUp = Date().addingTimeInterval(10)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.75))
+            while !p.why.isEnabled, Date() < giveUp { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        }
         p.onAnswer = { got.append(($0.id, $1, $2)) }
         let a = Approval.sample(tool: "Bash", input: ["command": "ls"], sid: "a"), b = Approval.sample(tool: "Bash", input: ["command": "rm -rf x"], sid: "b")
         p.fill(a, session: "a", count: 1)
