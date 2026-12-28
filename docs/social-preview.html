@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<!-- The picture shown when a link to the repository is shared: 1280 by 640.
+     scripts/social.sh turns this page into docs/images/social-preview.png.
+     Everything on it comes from this folder: the app icon's drawing and one README picture of the Touch Bar. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sidekick</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1280px; height: 640px; overflow: hidden; }
+  body {
+    font-family: -apple-system, "SF Pro Display", "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    color: #f5f5f7;
+    background: linear-gradient(#2c2c2f, #1b1b1d 62%, #151517);   /* the icon's graphite, a little darker */
+    position: relative;
+  }
+
+  /* Name and one line about it */
+  .head { position: absolute; left: 66px; top: 58px; display: flex; align-items: center; }
+  .head img { width: 148px; height: 148px; }                       /* the drawing has its own margin */
+  .head h1 { margin-left: 14px; font-size: 92px; font-weight: 700; letter-spacing: -0.032em; line-height: 1; }
+  .line { position: absolute; left: 82px; top: 226px; font-size: 40px; font-weight: 500; letter-spacing: -0.012em; line-height: 1.24; color: #a1a1a6; }
+  .line b { font-weight: 500; color: #f5f5f7; }
+
+  /* The top of a MacBook keyboard: Esc, the Touch Bar, then two rows of keys running off the edges */
+  .deck { position: absolute; left: 82px; top: 386px; width: 1500px; }
+  .row { display: flex; gap: 10px; margin-bottom: 12px; }
+  .key {
+    flex: none; width: 88px; height: 84px; border-radius: 9px;
+    background: linear-gradient(#111113, #09090a);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 0 0 1px #050506, 0 2px 3px rgba(0,0,0,.35);
+    color: #77777c; font-size: 22px; font-weight: 500;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .key.esc { height: 72px; font-size: 17px; }
+  .key.tab { width: 137px; justify-content: flex-start; align-items: flex-end; padding: 0 0 11px 13px; font-size: 17px; }
+  /* The README's picture of a permission request (1150 by 60), a little larger. Its right end runs off the card. */
+  .bar {
+    flex: none; width: 1380px; height: 72px; border-radius: 9px; overflow: hidden;
+    background: #000; box-shadow: 0 0 0 1px #050506, 0 2px 3px rgba(0,0,0,.35);
+  }
+  .bar img { display: block; width: 1380px; height: 72px; }
+  .row.top { margin-bottom: 14px; }
+
+  /* The keys fade out at the right and at the bottom, so the card ends on the Touch Bar, not on a hard cut */
+  .fade { position: absolute; pointer-events: none; }
+  .fade.right { right: 0; top: 370px; width: 34px; height: 270px; background: linear-gradient(90deg, rgba(27,27,29,0), #19191b); }
+  .fade.down { left: 0; bottom: 0; width: 1280px; height: 150px; background: linear-gradient(rgba(21,21,23,0), rgba(21,21,23,.94)); }
+</style>
+</head>
+<body>
+  <div class="head">
+    <img src="../App/AppIcon.svg" alt="">
+    <h1>Sidekick</h1>
+  </div>
+  <p class="line"><b>Claude Code and Codex</b><br>on your MacBook&rsquo;s Touch Bar.</p>
+
+  <div class="deck">
+    <div class="row top">
+      <div class="key esc">esc</div>
+      <div class="bar"><img src="images/status-yes.png" alt=""></div>
+    </div>
+    <div class="row">
+      <div class="key">`</div><div class="key">1</div><div class="key">2</div><div class="key">3</div><div class="key">4</div><div class="key">5</div><div class="key">6</div><div class="key">7</div><div class="key">8</div><div class="key">9</div><div class="key">0</div><div class="key">-</div><div class="key">=</div>
+    </div>
+    <div class="row">
+      <div class="key tab">tab</div><div class="key">Q</div><div class="key">W</div><div class="key">E</div><div class="key">R</div><div class="key">T</div><div class="key">Y</div><div class="key">U</div><div class="key">I</div><div class="key">O</div><div class="key">P</div><div class="key">[</div><div class="key">]</div>
+    </div>
+  </div>
+  <div class="fade down"></div>
+  <div class="fade right"></div>
+</body>
+</html>

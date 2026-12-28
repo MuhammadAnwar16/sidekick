@@ -1,0 +1,10 @@
+# Sidekick itself has no dependencies. This only keeps the steps in .github/workflows up to date:
+# once a month, GitHub opens a pull request if a newer version of one exists.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "Checks"

@@ -1,0 +1,94 @@
+name: Tested on my Mac
+description: Tell us how Sidekick runs on your Mac, even when everything works. It has only been tried by hand on one.
+title: "Tested on: "
+labels: [tested on a Mac]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Sidekick has only been used by hand on a 13-inch M1 MacBook Pro with macOS 27. A report from any other Mac is useful: an Intel Mac, another Touch Bar model, a Mac without a Touch Bar, or an older macOS.
+
+        If something is broken, you can describe it here. There is no need to open a bug report as well.
+  - type: input
+    id: mac
+    attributes:
+      label: Mac model
+      description: Apple menu → About This Mac.
+      placeholder: MacBook Pro 16-inch, 2019
+    validations:
+      required: true
+  - type: dropdown
+    id: chip
+    attributes:
+      label: Chip
+      options:
+        - Apple silicon
+        - Intel
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: "15.6"
+    validations:
+      required: true
+  - type: dropdown
+    id: view
+    attributes:
+      label: Where does Sidekick show?
+      options:
+        - On the Touch Bar
+        - At the top of the screen (a Mac without a Touch Bar)
+    validations:
+      required: true
+  - type: dropdown
+    id: tools
+    attributes:
+      label: Which tools did you try it with?
+      multiple: true
+      options:
+        - Claude Code in Terminal
+        - Claude Code in VS Code
+        - The Claude app
+        - Codex in a terminal
+        - Codex's desktop app or editor extension
+    validations:
+      required: true
+  - type: dropdown
+    id: tests
+    attributes:
+      label: Did `./build.sh test` pass?
+      options:
+        - "Yes"
+        - "No (paste the lines that say FAIL below)"
+        - I didn't run it
+    validations:
+      required: true
+  - type: checkboxes
+    id: works
+    attributes:
+      label: What works?
+      description: Tick what you tried and saw working. Leave the rest empty.
+      options:
+        - label: "`./install.sh` finished and Sidekick started"
+        - label: The status changes as a session works, waits and finishes
+        - label: A permission request shows, and Yes and No answer it
+        - label: A risky request opens the approval window
+        - label: The Sessions page shows every session, and a tap brings the right one forward
+        - label: The Slash commands page types the command
+        - label: The Stats page shows limits, context and tokens
+        - label: A spoken note with No is heard correctly
+  - type: textarea
+    id: notes
+    attributes:
+      label: What didn't work, or looked wrong?
+      description: Pictures help. ⇧⌘6 saves a picture of the Touch Bar. Check for private details before you post.
+  - type: input
+    id: commit
+    attributes:
+      label: Sidekick version
+      description: Run `git rev-parse --short HEAD` in your copy of Sidekick, or give the release you installed.
+      placeholder: cc2c20b
+    validations:
+      required: true

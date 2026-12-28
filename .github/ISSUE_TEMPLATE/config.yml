@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/MuhammadAnwar16/sidekick/security/advisories/new
+    about: Privately, please. A way to approve a request without a click, hide part of a command, or get past a warning does not belong in a public issue.
+  - name: Read the contributing guide
+    url: https://github.com/MuhammadAnwar16/sidekick/blob/main/CONTRIBUTING.md
+    about: How to set up, test a change and open a pull request.

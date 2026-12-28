@@ -10,6 +10,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/MuhammadAnwar16/sidekick/actions/workflows/tests.yml"><img alt="Tests on GitHub" src="https://img.shields.io/github/actions/workflow/status/MuhammadAnwar16/sidekick/tests.yml?branch=main&amp;label=tests" /></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-2b2b2d" /></a>
   <img alt="macOS 12 or later" src="https://img.shields.io/badge/macOS-12%2B-2b2b2d" />
   <img alt="Written in Swift" src="https://img.shields.io/badge/Swift-5-2b2b2d" />
@@ -35,7 +36,7 @@ Sidekick sits on the Touch Bar while you work with a coding agent. It works with
 | Mascot | Sidekick's own | [Your Codex pet](#mascots) |
 | Tried in | Terminal, VS Code, the Claude app | Terminal |
 
-> **A personal project, shared as it is.** It has only been tested on one Mac: a 13-inch M1 MacBook Pro with macOS 27. It can answer permission requests for Claude Code and Codex, so look through the code before you rely on it. There is no guarantee, and support may be slow or missing.
+> **A personal project, shared as it is.** It has only been used by hand on one Mac: a 13-inch M1 MacBook Pro with macOS 27. GitHub's Macs build it and run its tests on macOS 15 and 26, on Apple silicon and Intel, but they have no Touch Bar. It can answer permission requests for Claude Code and Codex, so look through the code before you rely on it. There is no guarantee, and support may be slow or missing.
 
 **Contents:** [Pages](#the-four-pages) · [Permission requests](#permission-requests) · [Codex](#codex) · [Mascots](#mascots) · [Install](#install) · [Everyday use](#everyday-use) · [Options](#options) · [Update](#update) · [Uninstall](#uninstall) · [Privacy](#privacy-and-security) · [Known limits](#known-limits) · [Roadmap](#roadmap) · [Contributing](#contributing) · [Credits](#credits)
 
