@@ -1,7 +1,7 @@
 import Cocoa
 import Darwin
 
-/// Is Claude running? The Claude desktop app, or Claude Code in a terminal (or an editor).
+/// Is Claude or Codex running? The Claude desktop app, Claude Code in a terminal (or an editor), or Codex in a terminal.
 /// Sidekick shows itself only while one is, and tucks itself away when they've all quit.
 enum ClaudePresence {
     /// Hidden testing switch (`defaults write local.sidekick.app ignoreDesktopApp -bool YES`):
@@ -11,7 +11,32 @@ enum ClaudePresence {
     static func isRunning() -> Bool {
         if !ignoreDesktop,
            !NSRunningApplication.runningApplications(withBundleIdentifier: CommandCatalog.desktopBundleId).isEmpty { return true }
-        return cliRunning()
+        return cliRunning() || codexRunning()
+    }
+
+    private static var lastCodex: pid_t?
+
+    /// Codex in a terminal. Its background helper ("codex app-server"), which stays on after you quit, doesn't count.
+    static func codexRunning() -> Bool {
+        func isCodex(_ pid: pid_t) -> Bool {
+            var buf = [CChar](repeating: 0, count: 1024)
+            guard kill(pid, 0) == 0, proc_name(pid, &buf, UInt32(buf.count)) > 0, String(cString: buf) == "codex" else { return false }
+            return !arguments(pid).dropFirst().contains { $0 == "app-server" || $0 == "exec-server" }
+        }
+        if let pid = lastCodex, isCodex(pid) { return true }
+        lastCodex = nil
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0]
+        var size = 0
+        guard sysctl(&mib, 4, nil, &size, nil, 0) == 0, size > 0 else { return false }
+        let stride = MemoryLayout<kinfo_proc>.stride
+        var procs = [kinfo_proc](repeating: kinfo_proc(), count: size / stride + 32)
+        size = procs.count * stride
+        guard sysctl(&mib, 4, &procs, &size, nil, 0) == 0 else { return false }
+        for p in procs.prefix(size / stride) {
+            let name = withUnsafeBytes(of: p.kp_proc.p_comm) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+            if name == "codex", isCodex(p.kp_proc.p_pid) { lastCodex = p.kp_proc.p_pid; return true }
+        }
+        return false
     }
 
     /// A Claude Code process: the native install (~/.local/share/claude/versions/<version>), any

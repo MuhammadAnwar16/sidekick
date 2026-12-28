@@ -57,6 +57,12 @@ enum SessionMeta {
         return ["claude", "node"].contains(String(cString: buf))
     }
 
+    /// Which tool the session runs in: "claude" or "codex".
+    static func agent(_ sid: String) -> String {
+        let l = lines(sid)
+        return l.count > 9 && l[9] == "codex" ? "codex" : "claude"
+    }
+
     /// The hook's pid chain: the session's process and its ancestors.
     static func pids(_ sid: String) -> [pid_t] {
         let l = lines(sid)
@@ -129,6 +135,11 @@ extension StatusModel {
         // Forget taps on sessions that have since moved on or ended.
         seenDone = seenDone.filter { id, since in sessions.contains { $0.id == id && $0.state == "done" && $0.since == since } }
         seenAt = seenAt.filter { seenDone[$0.key] != nil }
+        // With both tools at work, Codex's sessions say so.
+        let codex = Set(out.map(\.chip.sessionId).filter { SessionMeta.agent($0) == "codex" })
+        if !codex.isEmpty, codex.count < out.count {
+            for i in out.indices where codex.contains(out[i].chip.sessionId) { out[i].chip.name = "Codex · " + out[i].chip.name }
+        }
         // Within a group, the one that has been in that state longest comes first.
         return out.sorted { a, b in
             if a.chip.kind != b.chip.kind { return a.chip.kind.rawValue < b.chip.kind.rawValue }
@@ -197,7 +208,7 @@ enum ChipsRenderer {
         let place = slide ? glide(chips.map(\.sessionId), targets, at: t) : targets
         // Every other button asking for permission gets the poke instead of the wave.
         var asks: [Int] = Array(repeating: 0, count: chips.count), n = 0
-        for (i, chip) in chips.enumerated() where chip.kind == .waiting { asks[i] = n; n += 1 }
+        for (i, chip) in chips.enumerated() where chip.kind == .waiting && SessionMeta.agent(chip.sessionId) != "codex" { asks[i] = n; n += 1 }
         // A button on the move is drawn last, so it slides over the others.
         let order = chips.indices.sorted { abs(place[$0] - targets[$0]) < abs(place[$1] - targets[$1]) }
         c.saveGState()
@@ -206,14 +217,15 @@ enum ChipsRenderer {
             let chip = chips[i]
             let r = CGRect(x: x0 - offset + place[i], y: top(bounds), width: widths[i], height: h)
             guard r.maxX > x0, r.minX < maxX else { continue }   // scrolled out of view
-            if chip.kind == .waiting {   // asking for permission: Claude peeks over the button
+            let peeks = chip.kind == .waiting && SessionMeta.agent(chip.sessionId) != "codex"   // Claude's hand is for Claude's sessions
+            if peeks {   // asking for permission: Claude peeks over the button
                 if asks[i] % 2 == 0 { raisedHand(c, r, t) } else { pointing(c, r, t, front: false) }
             }
             c.setFillColor(background(chip.kind, t))
             c.addPath(CGPath(roundedRect: r, cornerWidth: 6, cornerHeight: 6, transform: nil))
             c.fillPath()
             indicator(c, chip.kind, center: CGPoint(x: r.minX + pad + dot / 2, y: r.midY), t: t)
-            if chip.kind == .waiting, asks[i] % 2 == 1 { pointing(c, r, t, front: true) }
+            if peeks, asks[i] % 2 == 1 { pointing(c, r, t, front: true) }
             let tx = r.minX + pad + dot + gap
             let tw = timeWidth(chip)
             text(chip.name, nameFont, alpha: chip.kind == .idle || chip.kind == .seen ? 0.6 : 1,
@@ -452,7 +464,8 @@ enum ChipsRenderer {
         guard let c = NSGraphicsContext.current?.cgContext else { return }
         // Lines laid out once and reused, so nothing is laid out again every frame. One that is too
         // long is cut off with "…" once for each width it is drawn at.
-        let line = l.size.width <= w ? l.line : cutLine(l, s, f, alpha: alpha, width: w)
+        // A name that fits exactly can measure a hair wider than its room, from rounding: that is not "too long".
+        let line = l.size.width <= w + 0.5 ? l.line : cutLine(l, s, f, alpha: alpha, width: w)
         c.saveGState()
         c.textMatrix = CGAffineTransform(scaleX: 1, y: -1)   // the view is flipped
         c.textPosition = CGPoint(x: x, y: midY - lh / 2 + l.baseline)

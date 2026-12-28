@@ -6,6 +6,8 @@ import QuartzCore
 // Everything is drawn procedurally every frame from the current mood + elapsed time.
 
 enum Mood: String { case idle, working, waiting, done }
+/// Who stands on the bar: the Claude mascot, drawn here, or the Codex pet chosen in the menu (CodexPet.swift).
+enum Character: String { case claude, codex }
 
 struct ArmPose { var dx: CGFloat = 0; var dy: CGFloat = 0; var rot: CGFloat = 0 }
 enum EyeStyle { case normal, focused, happy }
@@ -34,6 +36,7 @@ struct Scene {
     var heavy = false                        // context 80%+ full: the mascot sweats
     var night = false                        // late at night: idle becomes sleeping
     var celebration: Celebration = .normal   // done: what this turn achieved
+    var character: Character = .claude
 }
 
 /// What Claude is doing, from the tool it is using.
@@ -42,12 +45,12 @@ enum Activity: CaseIterable {
 
     static func from(tool: String) -> Activity {
         switch tool {
-        case "Bash", "BashOutput", "KillShell", "Monitor": return .command
-        case "Edit", "MultiEdit", "Write", "NotebookEdit", "TodoWrite", "mcp__ccd_turn__update_plan": return .write
+        case "Bash", "BashOutput", "KillShell", "Monitor", "exec_command": return .command
+        case "Edit", "MultiEdit", "Write", "NotebookEdit", "TodoWrite", "mcp__ccd_turn__update_plan", "apply_patch", "update_plan": return .write
         case "Read": return .read
         case "Grep", "Glob", "LS", "ToolSearch": return .search
         case "WebFetch", "WebSearch": return .web
-        case "Task", "Agent": return .agent
+        case "Task", "Agent", "spawn_agent": return .agent
         case "": return .think
         default:
             let t = tool.lowercased()
@@ -388,7 +391,7 @@ private func flagCells(_ shape: FlagShape) -> [(Int, Int)] {
 
 /// How far up the view reaches: zooms out for the flag so the pole fits in the 30 pt bar.
 private func viewTop(_ sc: Scene) -> CGFloat {
-    guard sc.mood == .done else { return G.viewTop }
+    guard sc.mood == .done, sc.character == .claude else { return G.viewTop }
     let celebrateTop: CGFloat = -80     // room for the reaching hand and the confetti
     if sc.t <= celebrateDuration { return celebrateTop }
     return CGFloat(lerp(Double(celebrateTop), -38, power2InOut(seg(sc.t - celebrateDuration, 0, 0.35))))
@@ -399,6 +402,8 @@ private func viewTop(_ sc: Scene) -> CGFloat {
 enum Renderer {
     /// Draws the scene into `bounds` of a flipped view.
     static func draw(_ c: CGContext, bounds: CGRect, scene: Scene, compact: Bool) {
+        var scene = scene
+        if CodexPet.current == nil { scene.character = .claude }     // no pet sheet to play
         let s0 = bounds.height / G.viewUnits
         let top = viewTop(scene)
         let s = bounds.height / (G.ground + 3 - top)
@@ -418,6 +423,7 @@ enum Renderer {
     }
 
     private static func drawStage(_ c: CGContext, _ sc: Scene, compact: Bool) {
+        if sc.character == .codex { CodexPet.draw(c, sc); return }
         let t = sc.t
         switch sc.mood {
         case .idle:

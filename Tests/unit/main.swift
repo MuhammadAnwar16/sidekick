@@ -13,6 +13,12 @@ for c in ["ls -la", "npm test", "git status", "git push origin main", "git check
 }
 check(!Request.risks(tool: "Write", input: ["file_path": "/a/.claude/settings.json"]).isEmpty, "settings file")
 check(!Request.risks(tool: "Edit", input: ["file_path": "/Users/x/.zshrc"]).isEmpty, "shell profile")
+let patch = "*** Begin Patch\n*** Update File: src/a.swift\n@@\n-rm -rf old\n+sudo new\n*** Add File: docs/b.md\n+hi\n*** End Patch"
+check(Request.patchFiles(patch) == ["src/a.swift", "docs/b.md"], "Codex patch: its files are found")
+check(Request.risks(tool: "apply_patch", input: ["command": patch]).isEmpty, "Codex patch: its contents aren't read as a command")
+check(Request.text(tool: "apply_patch", input: ["command": patch]).line == "src/a.swift, docs/b.md", "Codex patch: the line names the files")
+check(!Request.risks(tool: "apply_patch", input: ["command": "*** Update File: /Users/x/.codex/hooks.json\n+x"]).isEmpty, "Codex patch to its own hooks warns")
+check(!Request.risks(tool: "apply_patch", input: ["command": "*** Add File: .env\n+KEY=1"]).isEmpty, "Codex patch to a secrets file warns")
 check(!Request.risks(tool: "Bash", input: ["command": "ls", "dangerouslyDisableSandbox": true]).isEmpty, "sandbox off")
 check(Request.visible("a\u{202E}b\u{200B}c\u{1B}[2K\rd\u{00A0}e") == "a⟨U+202E⟩b⟨U+200B⟩c⟨U+1B⟩[2K⟨U+D⟩d⟨U+A0⟩e", "hidden characters")
 check(Request.visible("héllo 你好 🎉\n\tx") == "héllo 你好 🎉\n\tx", "normal text untouched")
@@ -51,5 +57,30 @@ check(!plan.due(now: 0, age: 100, working: true, looking: false) && plan.due(now
 check(!plan.due(now: 59, age: 999, working: true, looking: true) && plan.due(now: 60, age: 999, working: true, looking: true), "refresh: not too often")
 plan.finished(updated: false); plan.finished(updated: false)
 check(!plan.due(now: 299, age: 999, working: true, looking: true) && plan.due(now: 300, age: 999, working: true, looking: true), "refresh: backs off when it fails")
+// Codex's session file, in the shape Codex 0.179 writes it.
+func rolloutLine(_ time: String, _ type: String, _ payload: String) -> Data { Data("{\"timestamp\":\"\(time)\",\"type\":\"\(type)\",\"payload\":\(payload)}".utf8) }
+func count(_ time: String, total: Int, last: Int, limits: String) -> Data {
+    rolloutLine(time, "event_msg", "{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"total_tokens\":\(total)},\"last_token_usage\":{\"total_tokens\":\(last)},\"model_context_window\":258400},\"rate_limits\":\(limits)}")
+}
+let free = "{\"primary\":{\"used_percent\":12.5,\"window_minutes\":43200,\"resets_at\":1801028244},\"secondary\":null,\"plan_type\":\"free\"}"
+let paid = "{\"primary\":{\"used_percent\":40,\"window_minutes\":300,\"resets_at\":9},\"secondary\":{\"used_percent\":7,\"window_minutes\":10080,\"resets_at\":99},\"plan_type\":\"plus\"}"
+var roll = CodexRollout()
+let day = "2026-12-28T00:00:00.000Z"
+roll.apply(rolloutLine("2026-12-27T23:00:00.000Z", "event_msg", "{\"type\":\"task_started\"}"), dayStart: day)
+roll.apply(count("2026-12-27T23:00:05.000Z", total: 5000, last: 5000, limits: paid), dayStart: day)
+check(roll.tokensToday == 0 && roll.promptsToday == 0 && !roll.activeToday, "Codex: yesterday's work isn't counted today")
+roll.apply(rolloutLine("2026-12-28T05:00:00.000Z", "turn_context", "{\"model\":\"gpt-x\"}"), dayStart: day)
+roll.apply(rolloutLine("2026-12-28T05:00:01.000Z", "event_msg", "{\"type\":\"task_started\"}"), dayStart: day)
+roll.apply(count("2026-12-28T05:00:09.000Z", total: 27490, last: 11266, limits: free), dayStart: day)
+roll.apply(count("2026-12-28T05:00:09.500Z", total: 27490, last: 11266, limits: free), dayStart: day)      // Codex repeats these
+roll.apply(rolloutLine("2026-12-28T05:00:10.000Z", "response_item", "{\"type\":\"message\",\"text\":\"about \\\"token_count\\\" and \\\"task_started\\\"\"}"), dayStart: day)
+check(roll.tokensToday == 22490 && roll.promptsToday == 1 && roll.activeToday, "Codex: today's tokens and prompts, repeats counted once \(roll.tokensToday) \(roll.promptsToday)")
+check(roll.contextTokens == 11266 && roll.contextLimit == 258400 && roll.model == "gpt-x", "Codex: context and model")
+check(roll.plan == "free" && roll.limits == [.init(used: 12.5, minutes: 43200, reset: 1801028244)] && roll.limitsAt == "2026-12-28T05:00:09.500Z", "Codex: the newest limits win")
+var two = CodexRollout(); two.apply(count(day, total: 1, last: 1, limits: paid), dayStart: day)
+check(two.limits.map(\.minutes) == [300, 10080] && two.limits.map(\.used) == [40, 7] && two.plan == "plus", "Codex: a paid plan's two limits")
+two.apply(Data("{broken".utf8), dayStart: day); two.apply(rolloutLine(day, "event_msg", "{\"type\":\"token_count\",\"info\":null,\"rate_limits\":null}"), dayStart: day)
+check(two.totalTokens == 1 && two.limits.count == 2, "Codex: broken or empty lines change nothing")
+check([300, 10080, 43200, 1440, 120, 45, 0].map(CodexRollout.name) == ["5 HOURS", "WEEK", "30 DAYS", "DAY", "2 HOURS", "45 MIN", "LIMIT"], "Codex: limit names")
 print(failed == 0 ? "unit tests passed" : "\(failed) unit tests failed")
 exit(failed == 0 ? 0 : 1)

@@ -65,6 +65,10 @@ final class StatusModel {
         var night = false; var heavy = false; var workSecs: Double = 30 }
     private var previewExtras = PreviewExtras()
     var onMoodChange: ((Mood) -> Void)?
+    enum SessionEvent { case needsYou, finished }
+    var onSessionEvent: ((SessionEvent) -> Void)?
+    private var lastStates: [String: String] = [:], known = false
+    var previewing: Bool { preview != nil }
     var onEscaped: ((String) -> Void)?
 
     private func escapedAt(_ sid: String) -> Double? {
@@ -94,6 +98,13 @@ final class StatusModel {
             s.state = "waiting"; s.since = a.at.timeIntervalSince1970; s.tool = a.tool
             return s
         }
+        updateView(now)
+        // A session that starts needing you, or finishes, is news whichever window you are in.
+        for s in sessions where known && lastStates[s.id] != s.state {
+            if s.state == "waiting" { onSessionEvent?(.needsYou) }
+            if s.state == "done" { onSessionEvent?(.finished) }
+        }
+        lastStates = Dictionary(sessions.map { ($0.id, $0.state) }, uniquingKeysWith: { a, _ in a }); known = true
         var m = computeMood()
         if let p = preview {
             if now < p.until { m = p.mood } else { preview = nil }
@@ -133,15 +144,40 @@ final class StatusModel {
         return out
     }
 
+    // MARK: Which sessions the bar is about
+
+    private var frontPid: pid_t = 0
+    private var hosts: [String: (at: Double, pid: pid_t)] = [:]
+    /// The sessions in the app you are in. The bar follows them, so going from an editor running Claude to a
+    /// terminal running Codex changes the bar with you. In an app that runs no session, it is about all of them.
+    private(set) var inView: [Session] = []
+
+    private func updateView(_ now: Double) {
+        // Sidekick's own window coming forward (to answer a request) isn't you going somewhere else.
+        if let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != getpid() { frontPid = front.processIdentifier }
+        hosts = hosts.filter { id, _ in sessions.contains { $0.id == id } }
+        let mine = sessions.filter { s in
+            if let h = hosts[s.id], now - h.at < 3 { return h.pid == frontPid }
+            let pid = Self.hostApp(meta(s.id))?.processIdentifier ?? -1
+            hosts[s.id] = (now, pid)
+            return pid == frontPid
+        }
+        inView = mine.isEmpty ? sessions : mine
+    }
+
     var working: [Session] {
         let now = Date().timeIntervalSince1970
-        return sessions.filter { $0.state == "working" && now - $0.updated < Self.staleWorking }
+        return inView.filter { $0.state == "working" && now - $0.updated < Self.staleWorking }
     }
+    /// A session that needs you is shown wherever you are.
     var waiting: [Session] { sessions.filter { $0.state == "waiting" } }
     var done: [Session] {
         let now = Date().timeIntervalSince1970
-        return sessions.filter { $0.state == "done" && now - $0.since < Self.doneHold }
+        return inView.filter { $0.state == "done" && now - $0.since < Self.doneHold }
     }
+
+    /// "Claude" or "Codex": the tool a session runs in, for the bar's wording.
+    func who(_ sid: String) -> String { SessionMeta.agent(sid) == "codex" ? "Codex" : "Claude" }
 
     private func computeMood() -> Mood {
         if !waiting.isEmpty { return .waiting }
@@ -162,9 +198,9 @@ final class StatusModel {
         case .waiting: group = waiting
         case .working: group = working
         case .done: group = done
-        case .idle: group = sessions
+        case .idle: group = inView
         }
-        return (group.isEmpty ? sessions : group).max { $0.updated < $1.updated }
+        return (group.isEmpty ? inView : group).max { $0.updated < $1.updated }
     }
 
     func detailInfo(for sessionId: String? = nil) -> (SessionDetails?, Limits?) {
@@ -175,6 +211,20 @@ final class StatusModel {
         if let sid {
             let meta = Self.dir.deletingLastPathComponent().appendingPathComponent("meta/\(sid)")
             if let lines = (try? String(contentsOf: meta, encoding: .utf8))?.components(separatedBy: "\n"), lines.count > 1 {
+                if lines.count > 9, lines[9] == "codex" {      // Codex keeps these in its own session file
+                    CodexStats.shared.refresh(ifOlderThan: 5)
+                    let all = CodexStats.shared.snapshot, r = all.sessions[lines[0]]
+                    var info = SessionDetails(), lim = Limits()
+                    info.model = r?.model ?? ""; info.contextTokens = r?.contextTokens ?? 0
+                    info.project = lines[4]; info.branch = lines[5]
+                    if let size = r?.contextLimit, size > 0 { lim.contextLimit = size }
+                    for x in all.limits {
+                        if x.minutes == 300 { lim.fiveHour = x.used; lim.fiveReset = x.reset }
+                        if x.minutes == 10080 { lim.week = x.used; lim.weekReset = x.reset }
+                    }
+                    detailCache = (now, sid, info, lim)
+                    return (info, lim)
+                }
                 var info = reader.details(transcript: lines[0]) ?? SessionDetails()
                 // Lines 5-6 come from the hook; a session last seen by an older hook only has its folder.
                 info.project = lines.count > 5 ? lines[4] : (lines[1] as NSString).lastPathComponent
@@ -284,7 +334,15 @@ final class StatusModel {
 
     // MARK: Text for the bar
 
+    /// The mascot follows the tool of the session being shown, unless the menu says otherwise.
     func scene() -> Scene {
+        var s = baseScene()
+        let inCodex = preview == nil && focusSession.map { SessionMeta.agent($0.id) == "codex" } ?? false
+        if CodexPet.shows(codexSession: inCodex) { s.character = .codex }
+        return s
+    }
+
+    private func baseScene() -> Scene {
         let t = CACurrentMediaTime() - animStart
         let now = Date().timeIntervalSince1970
         let isPreview = preview != nil
@@ -300,11 +358,12 @@ final class StatusModel {
             return sc
         case .waiting:
             let n = waiting.count
-            var sub = n > 1 ? "\(n) sessions are waiting for you" : "Claude is asking for permission"
+            let asking = waiting.first.map { who($0.id) } ?? "Claude"
+            var sub = n > 1 ? "\(n) sessions are waiting for you" : "\(asking) is asking for permission"
             if !isPreview, let a = approvals.first {
                 sub = a.text.line
             } else if n == 1, let s = waiting.first, !isPreview {
-                if s.tool == "AskUserQuestion" { sub = "Claude has a question for you" }
+                if s.tool == "AskUserQuestion" { sub = "\(asking) has a question for you" }
                 if s.tool == "ExitPlanMode" { sub = "The plan is ready to review" }
                 if s.tool.hasPrefix("error:") { sub = "Stopped by an error: " + s.tool.dropFirst(6).replacingOccurrences(of: "_", with: " ") }
             }
@@ -367,8 +426,19 @@ final class StatusModel {
         return h >= 23 || h < 6
     }
 
+    /// The Codex session file of the session the bar is about ("" if Codex gave none); nil when that session isn't Codex's.
+    func focusCodexRollout() -> String? {
+        guard preview == nil, let s = focusSession, SessionMeta.agent(s.id) == "codex" else { return nil }
+        return SessionMeta.lines(s.id).first ?? ""
+    }
+
     /// Context of the session the bar is about, in percent.
     func focusContextPct() -> Double? {
+        if let path = focusCodexRollout() {
+            CodexStats.shared.refresh(ifOlderThan: 10)
+            guard let r = CodexStats.shared.snapshot.sessions[path], r.contextTokens > 0, r.contextLimit > 0 else { return nil }
+            return 100 * Double(r.contextTokens) / Double(r.contextLimit)
+        }
         let (d, l) = detailInfo()
         guard let d, d.contextTokens > 0, let lim = l?.contextLimit, lim > 0 else { return nil }
         return 100 * Double(d.contextTokens) / Double(lim)
@@ -413,13 +483,13 @@ final class StatusModel {
     static func label(for tool: String) -> String {
         switch tool {
         case "": return "Thinking"
-        case "Bash", "BashOutput", "KillShell": return "Running a command"
-        case "Edit", "MultiEdit", "Write", "NotebookEdit": return "Editing files"
+        case "Bash", "BashOutput", "KillShell", "exec_command": return "Running a command"
+        case "Edit", "MultiEdit", "Write", "NotebookEdit", "apply_patch": return "Editing files"
         case "Read": return "Reading files"
         case "Grep", "Glob", "LS": return "Searching the code"
         case "WebFetch", "WebSearch": return "Browsing the web"
-        case "Task", "Agent": return "Running a subagent"
-        case "TodoWrite": return "Planning"
+        case "Task", "Agent", "spawn_agent": return "Running a subagent"
+        case "TodoWrite", "update_plan": return "Planning"
         default: return tool.hasPrefix("mcp__") ? "Using a tool" : tool
         }
     }
@@ -582,6 +652,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
     static func option(_ key: String, _ fallback: Bool) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? fallback }
     var timer: Timer?
     let statusLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let mascotMenu = NSMenu()
 
     /// Bring the bar back on every status change, Ready included. Closing it with ✕ (or Hide)
     /// still works: it stays closed until Claude's status next changes.
@@ -627,6 +698,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
 
     func applicationDidFinishLaunching(_ n: Notification) {
         guard center.start() else { NSApp.terminate(nil); return }   // already running
+        CodexPet.restore()
         center.enabled = Self.option("answerHere", true)
         let titleFont = NSFont.systemFont(ofSize: 14, weight: .semibold)
         Renderer.workingTitleWidth = SpinnerVerbs.all
@@ -672,9 +744,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
             if m == .waiting { self.setPage(.status) }   // Claude needs you: show that, whatever page is up
             self.island?.moodChanged(m)
             if m == .working, self.page == .status, Self.option("preferSessions", true), self.model.chips().count > 1 { self.setPage(.sessions) }
-            let quiet = Self.option("quietNights", true) && StatusModel.isNight()
-            if m == .waiting, Self.option("soundWaiting", true), !quiet { NSSound(named: "Glass")?.play() }
-            if m == .done, Self.option("soundDone", false), !quiet { NSSound(named: "Hero")?.play() }
+            if self.model.previewing { self.playSound(m == .waiting ? .needsYou : m == .done ? .finished : nil) }
+        }
+        // Sounds go with what a session did, not with what the bar shows: the bar follows the window you are in.
+        model.onSessionEvent = { [weak self] e in
+            guard let self, !self.steppedAside else { return }
+            self.playSound(e)
         }
         model.tick()
         if onlyWithClaude && !ClaudePresence.isRunning() {
@@ -886,7 +961,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         let wanted = Self.option("typeCommands", false), typing = wanted && KeyTyper.allowed
         if wanted, !typing, !askedToType { askedToType = true; KeyTyper.requestAccess() }
         let text = "/" + cmd.name
-        guard let app = model.commandTarget().app else { commandsPage.toast("No Claude session found. Start Claude first"); return }
+        let target = model.commandTarget()
+        if target.meta.count > 9, target.meta[9] == "codex" { commandsPage.toast("These are Claude Code's commands. The session in front is Codex", seconds: 3); return }
+        guard let app = target.app else { commandsPage.toast("No Claude session found. Start Claude first"); return }
         let name = app.localizedName ?? "Claude"
         app.activate(options: [.activateIgnoringOtherApps, .activateAllWindows])
         if !typing {
@@ -989,16 +1066,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         }
         toggle(display, "Keep showing", "keepShowing", true)
         toggle(display, "Pop up when status changes", "autoShow", true)
-        toggle(display, "Only while Claude is running", "onlyWithClaude", true)
+        toggle(display, "Only while Claude or Codex is running", "onlyWithClaude", true)
         toggle(display, "Open Sessions when several are running", "preferSessions", true)
-        toggle(display, "Show 5-hour usage in the menu bar", "menuUsage", true)
+        toggle(display, "Show plan usage in the menu bar", "menuUsage", true)
         toggle(display, "Keep plan limits up to date", "freshUsage", true)
         toggle(display, "Sleep at night", "nightMode", true)
         toggle(display, "Simpler animation (saves battery)", "lowPower", false)
+        mascotMenu.delegate = self
+        display.setSubmenu(mascotMenu, for: display.addItem(withTitle: "Mascot", action: nil, keyEquivalent: ""))
+        fillMascotMenu()
         let sounds = group("Sounds")
-        toggle(sounds, "When Claude needs you", "soundWaiting", true)
-        toggle(sounds, "When Claude finishes", "soundDone", false)
-        toggle(sounds, "When 5-hour usage passes 80% and 95%", "soundUsage", true)
+        toggle(sounds, "When a session needs you", "soundWaiting", true)
+        toggle(sounds, "When a session finishes", "soundDone", false)
+        toggle(sounds, "When plan usage passes 80% and 95%", "soundUsage", true)
         toggle(sounds, "Quiet from 11 pm to 6 am", "quietNights", true)
         let commands = group("Slash commands")
         toggle(commands, "Type them for me (needs Accessibility)", "typeCommands", false)
@@ -1012,6 +1092,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Sidekick", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem.menu = menu
+    }
+
+    /// Claude, then every Codex pet whose pictures are on this Mac. Filled again each time it opens.
+    private func fillMascotMenu() {
+        mascotMenu.removeAllItems()
+        let chosen = CodexPet.choice
+        func choice(_ title: String, _ id: String) {
+            let i = mascotMenu.addItem(withTitle: title, action: #selector(chooseMascot(_:)), keyEquivalent: "")
+            i.target = self; i.representedObject = id; i.state = id == chosen ? .on : .off
+        }
+        choice("Match the tool of each session", "auto")
+        choice("Always Claude", "claude")
+        mascotMenu.addItem(.separator())
+        let pets = CodexPets.found()
+        let header = mascotMenu.addItem(withTitle: pets.isEmpty ? "No Codex pets on this Mac yet" : "Always this Codex pet", action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        for p in pets { choice(p.name, p.id) }
+    }
+
+    private func playSound(_ e: StatusModel.SessionEvent?) {
+        guard let e, !(Self.option("quietNights", true) && StatusModel.isNight()) else { return }
+        switch e {
+        case .needsYou: if Self.option("soundWaiting", true) { NSSound(named: "Glass")?.play() }
+        case .finished: if Self.option("soundDone", false) { NSSound(named: "Hero")?.play() }
+        }
+    }
+
+    @objc private func chooseMascot(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        UserDefaults.standard.set(id, forKey: "mascot")
+        CodexPet.restore()
     }
 
     @objc private func toggleOption(_ sender: NSMenuItem) {
@@ -1037,6 +1148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
     private var lastUsageCheck = 0.0
     private let usageRefresher = UsageRefresher()
     private var lastUsage: Double?
+    private var usageIsCodex = false
     private func checkUsage() {
         let now = CACurrentMediaTime()
         guard now - lastUsageCheck > 5 else { return }
@@ -1045,9 +1157,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
             let recent = Date().timeIntervalSince1970 - 600
             usageRefresher.check(working: model.sessions.contains { $0.updated > recent }, looking: page == .stats)
         }
-        let u = model.accountUsage()
-        // Old numbers mislead, so they are left out.
-        let used = u.flatMap { Date().timeIntervalSince($0.at) < 3600 ? $0.fiveHour : nil }
+        // Old numbers mislead, so they are left out. With a Codex session on the bar, the number is Codex's first limit.
+        let inCodex = model.focusCodexRollout() != nil
+        if inCodex != usageIsCodex { usageIsCodex = inCodex; lastUsage = nil }
+        var used: Double?
+        if inCodex {
+            CodexStats.shared.refresh(ifOlderThan: 10)
+            let s = CodexStats.shared.snapshot
+            if let at = s.limitsAt, Date().timeIntervalSince(at) < 3600 { used = s.limits.first?.used }
+        } else {
+            used = model.accountUsage().flatMap { Date().timeIntervalSince($0.at) < 3600 ? $0.fiveHour : nil }
+        }
         statusItem.button?.title = Self.option("menuUsage", true) ? used.map { " \(Int($0.rounded()))%" } ?? "" : ""
         guard let used else { return }
         if let before = lastUsage, [80.0, 95.0].contains(where: { before < $0 && used >= $0 }), Self.option("soundUsage", true),
@@ -1056,6 +1176,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
     }
 
     func menuWillOpen(_ menu: NSMenu) {
+        if menu === mascotMenu { fillMascotMenu(); return }
         let s = model.scene()
         statusLine.title = "\(s.title.trimmingCharacters(in: CharacterSet(charactersIn: "."))) — \(s.subtitle.prefix(80))"
     }
@@ -1115,12 +1236,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         island?.peek(m == .done ? 20 : 12)   // open the island for as long as the preview plays
     }
 
+    /// The small mark for the menu bar and the Touch Bar's first tab: the app icon's bar with
+    /// its two eyes cut out. One colour, so macOS tints it for light and dark menu bars.
     private static func menuIcon() -> NSImage {
-        let img = NSImage(size: NSSize(width: 26, height: 18), flipped: true) { r in
+        let img = NSImage(size: NSSize(width: 24, height: 18), flipped: true) { r in
             guard let c = NSGraphicsContext.current?.cgContext else { return false }
-            Renderer.draw(c, bounds: r.insetBy(dx: 0, dy: 0), scene: Scene(mood: .idle, t: 0, title: "", subtitle: ""), compact: true)
+            let bar = CGRect(x: 1, y: 3.5, width: r.width - 2, height: 11)
+            let path = CGMutablePath()
+            path.addRoundedRect(in: bar, cornerWidth: 3.4, cornerHeight: 3.4)
+            let eye = CGSize(width: 2.6, height: 5.2)
+            for dx in [-2.7, 2.7] as [CGFloat] {
+                let e = CGRect(x: bar.midX + dx - eye.width / 2, y: bar.midY - eye.height / 2, width: eye.width, height: eye.height)
+                path.addRoundedRect(in: e, cornerWidth: eye.width / 2, cornerHeight: eye.width / 2)
+            }
+            c.addPath(path)
+            c.setFillColor(NSColor.black.cgColor)
+            c.fillPath(using: .evenOdd)
             return true
         }
+        img.isTemplate = true
+        img.accessibilityDescription = "Sidekick"
         return img
     }
 }
@@ -1235,8 +1370,16 @@ if CommandLine.arguments.contains("--drive") {
     app.run()
 }
 if CommandLine.arguments.contains("--panel-test") { let bad = ApprovalPanel.selfTest(); print(bad.isEmpty ? "panel ok" : "\(bad)"); exit(bad.isEmpty ? 0 : 1) }
+if CommandLine.arguments.contains("--view") {      // which sessions the bar would follow right now
+    let m = StatusModel(); m.tick()
+    print("front:", NSWorkspace.shared.frontmostApplication?.localizedName ?? "?")
+    for s in m.sessions { print(SessionMeta.agent(s.id), s.state, m.name(sessionId: s.id), m.inView.contains { $0.id == s.id } ? "in view" : "elsewhere") }
+    print("bar:", m.mood.rawValue, m.focusSession.map { SessionMeta.agent($0.id) } ?? "none"); exit(0)
+}
 if CommandLine.arguments.contains("--states") { let m = StatusModel(); m.tick(); print(m.sessions.map { $0.id + ":" + $0.state }.sorted().joined(separator: " ")); exit(0) }
 if let i = CommandLine.arguments.firstIndex(of: "--snapshot") { snapshot(to: CommandLine.arguments[i + 1]); exit(0) }
+if let i = CommandLine.arguments.firstIndex(of: "--mascots") { mascotSheets(to: CommandLine.arguments[i + 1]); exit(0) }
+if let i = CommandLine.arguments.firstIndex(of: "--gallery") { mascotGallery(to: CommandLine.arguments[i + 1]); exit(0) }
 #endif
 let delegate = AppDelegate()
 app.delegate = delegate

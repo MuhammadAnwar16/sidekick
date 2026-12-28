@@ -98,7 +98,7 @@ final class SessionsPage: NSView, NSGestureRecognizerDelegate {
         }
         guard !chips.isEmpty else {
             hits = []
-            DetailsRenderer.text("No sessions yet. Start Claude Code, or send it a prompt", .systemFont(ofSize: 12), NSColor(white: 1, alpha: 0.6),
+            DetailsRenderer.text("No sessions yet. Start Claude Code or Codex, or send one a prompt", .systemFont(ofSize: 12), NSColor(white: 1, alpha: 0.6),
                                  at: NSPoint(x: x0, y: bounds.midY - 8))
             return
         }

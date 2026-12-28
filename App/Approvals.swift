@@ -5,6 +5,8 @@ import Foundation
 
 struct Approval {
     let id: String, sid: String, tool: String, cwd: String, digest: String
+    var agent = "claude"      // the tool that is asking: "claude" or "codex"
+    var who: String { agent == "codex" ? "Codex" : "Claude" }
     let text: RequestText
     let risks: [String]
     let at: Date
@@ -87,8 +89,10 @@ final class ApprovalCenter {
         }
         guard o["kind"] as? String == "ask", let id = o["id"] as? String, let tool = o["tool"] as? String,
               let input = o["input"] as? [String: Any], !Request.needsSession.contains(tool) else { return }
-        let a = Approval(id: id, sid: sid, tool: tool, cwd: o["cwd"] as? String ?? "", digest: o["digest"] as? String ?? "",
-                         text: Request.text(tool: tool, input: input), risks: Request.risks(tool: tool, input: input), at: Date(), fd: fd)
+        let agent = o["agent"] as? String == "codex" ? "codex" : "claude"
+        let a = Approval(id: id, sid: sid, tool: tool, cwd: o["cwd"] as? String ?? "", digest: o["digest"] as? String ?? "", agent: agent,
+                         text: Request.text(tool: tool, input: input, who: agent == "codex" ? "Codex" : "Claude"),
+                         risks: Request.risks(tool: tool, input: input), at: Date(), fd: fd)
         let added = DispatchQueue.main.sync { () -> Bool in
             guard enabled, !pending.contains(where: { $0.id == id }) else { return false }
             pending.append(a); onChange?()
@@ -136,8 +140,9 @@ final class ApprovalCenter {
 
 #if SK_TESTING
 extension Approval {
-    static func sample(tool: String, input: [String: Any], sid: String) -> Approval {
-        Approval(id: UUID().uuidString, sid: sid, tool: tool, cwd: "/Users/me/projects/shop", digest: "", text: Request.text(tool: tool, input: input),
+    static func sample(tool: String, input: [String: Any], sid: String, agent: String = "claude") -> Approval {
+        Approval(id: UUID().uuidString, sid: sid, tool: tool, cwd: "/Users/me/projects/shop", digest: "", agent: agent,
+                 text: Request.text(tool: tool, input: input, who: agent == "codex" ? "Codex" : "Claude"),
                  risks: Request.risks(tool: tool, input: input), at: Date(), fd: -1)
     }
 }
