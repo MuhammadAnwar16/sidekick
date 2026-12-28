@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/MuhammadAnwar16/sidekick/actions/workflows/tests.yml"><img alt="Tests on GitHub" src="https://img.shields.io/github/actions/workflow/status/MuhammadAnwar16/sidekick/tests.yml?branch=main&amp;label=tests" /></a>
+  <a href="https://github.com/MuhammadAnwar16/sidekick/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/MuhammadAnwar16/sidekick?label=release&amp;color=2b2b2d" /></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-2b2b2d" /></a>
   <img alt="macOS 12 or later" src="https://img.shields.io/badge/macOS-12%2B-2b2b2d" />
   <img alt="Written in Swift" src="https://img.shields.io/badge/Swift-5-2b2b2d" />
@@ -214,13 +215,15 @@ You need macOS 12 or later, Claude Code or Codex (or both), and Apple's Command 
 There is no download yet: Sidekick is built on your Mac from this code, which takes a minute or two.
 
 ```bash
-git clone https://github.com/MuhammadAnwar16/sidekick.git ~/sidekick
+git clone --branch v0.1.0 https://github.com/MuhammadAnwar16/sidekick.git ~/sidekick
 cd ~/sidekick
 ./install.sh --dry-run   # optional: shows the hooks it would add
 ./install.sh --login     # builds, tests, installs, and starts now and at every login
 ```
 
 Then restart any Claude or Codex sessions that were already open.
+
+That installs version 0.1.0, the [latest release](https://github.com/MuhammadAnwar16/sidekick/releases/latest). Git will say you are in a "detached HEAD" state, which only means you are on a release and not on a branch. To try the newest changes instead, leave out `--branch v0.1.0`: that code passes the tests but has been used less.
 
 The installer sets up each tool it finds. For Claude Code it adds Sidekick's hooks and status line to `~/.claude/settings.json`, and saves a backup next to it first. For Codex it adds its hooks to `~/.codex/hooks.json`, the same way. Installed the other tool later? Run `./install.sh` again.
 
@@ -266,11 +269,15 @@ All in the menu bar icon:
 
 ## Update
 
-Sidekick never updates itself. To get the latest version:
+Sidekick never updates itself. New versions are listed under [Releases](https://github.com/MuhammadAnwar16/sidekick/releases), and the [changelog](CHANGELOG.md) says what changed. The menu bar icon's menu shows the version you have, above **Quit Sidekick**.
+
+To move to a release, name it:
 
 ```bash
-cd ~/sidekick && git pull && ./install.sh --login
+cd ~/sidekick && git fetch --tags && git checkout v0.1.0 && ./install.sh --login
 ```
+
+Use `git checkout main && git pull` in place of the checkout to follow the newest changes instead.
 
 macOS treats each new build as a different app, so it may ask for its permissions again. Also run `./install.sh` after updating Claude Code in Terminal.
 

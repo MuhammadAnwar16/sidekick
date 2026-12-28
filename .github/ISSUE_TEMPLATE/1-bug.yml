@@ -90,8 +90,8 @@ body:
     id: commit
     attributes:
       label: Sidekick version
-      description: Run `git rev-parse --short HEAD` in your copy of Sidekick, or give the release you installed.
-      placeholder: cc2c20b
+      description: The line above "Quit Sidekick" in the menu bar icon's menu.
+      placeholder: Sidekick 0.1.0
     validations:
       required: true
   - type: textarea

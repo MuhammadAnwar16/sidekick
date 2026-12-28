@@ -94,4 +94,4 @@ with open(sys.argv[2], "wb") as f: plistlib.dump({"Label": "local.sidekick.app",
 else
   open "$APP"
 fi
-echo "Sidekick is running. Restart Claude and Codex sessions that were already open."
+echo "Sidekick $(cat VERSION) is running. Restart Claude and Codex sessions that were already open."

@@ -1136,6 +1136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
             it.tag = i
         }
         menu.addItem(.separator())
+        menu.addItem(withTitle: Self.versionLine, action: nil, keyEquivalent: "").isEnabled = false
         menu.addItem(withTitle: "Quit Sidekick", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem.menu = menu
     }
@@ -1285,6 +1286,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
 
     /// The small mark for the menu bar and the Touch Bar's first tab: the app icon's bar with
     /// its two eyes cut out. One colour, so macOS tints it for light and dark menu bars.
+    /// "Sidekick 0.1.0", with the commit when the build isn't exactly that release. It is what a bug report should quote.
+    static let versionLine: String = {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let version = info["CFBundleShortVersionString"] as? String ?? "", commit = info["SKCommit"] as? String ?? ""
+        return "Sidekick" + (version.isEmpty ? "" : " " + version) + (commit.isEmpty ? "" : " (\(commit))")
+    }()
+
     private static func menuIcon() -> NSImage {
         let img = NSImage(size: NSSize(width: 24, height: 18), flipped: true) { r in
             guard let c = NSGraphicsContext.current?.cgContext else { return false }
