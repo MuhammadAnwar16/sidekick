@@ -72,6 +72,7 @@ macOS treats every build as a different app, so it may ask for its permissions a
 |---|---|
 | `App/main.swift` | Start-up, the Touch Bar, the Status page and the menu |
 | `App/Mascot.swift` | The mascot and its animations |
+| `App/CodexPet.swift`, `CodexStats.swift` | Codex's pets, and Codex's plan and token numbers |
 | `App/Sessions.swift`, `SessionsPage.swift` | The session buttons and their page |
 | `App/Commands.swift` | The slash commands page |
 | `App/Stats.swift`, `Details.swift` | Limits, tokens, context and session details |
@@ -81,7 +82,8 @@ macOS treats every build as a different app, so it may ask for its permissions a
 | `App/Desktop.swift`, `Presence.swift` | Claude app support, and noticing when Claude is running |
 | `Helper/main.swift` | `sidekick-hook`, the small program Claude Code runs |
 | `Shared/Shared.swift` | Code used by both, including the risk warnings |
-| `scripts/settings.py` | Adds and removes the hooks in Claude's settings |
+| `scripts/settings.py` | Adds and removes the hooks in Claude's and Codex's settings |
+| `App/AppIcon.svg`, `AppIcon-small.svg`, `scripts/icon.sh` | The app icon's drawings, and the script that rebuilds `AppIcon.icns` from them |
 | `Tests/` | Unit tests, end-to-end tests and the README pictures |
 
 **How a permission request travels:** Claude Code runs `sidekick-hook`, which passes the request to the app through a private socket. The app shows it, you answer, and the helper hands your answer back. If anything goes wrong, the helper prints nothing and Claude's own prompt decides.
