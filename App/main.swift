@@ -1236,12 +1236,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         island?.peek(m == .done ? 20 : 12)   // open the island for as long as the preview plays
     }
 
+    /// The small mark for the menu bar and the Touch Bar's first tab: the app icon's bar with
+    /// its two eyes cut out. One colour, so macOS tints it for light and dark menu bars.
     private static func menuIcon() -> NSImage {
-        let img = NSImage(size: NSSize(width: 26, height: 18), flipped: true) { r in
+        let img = NSImage(size: NSSize(width: 24, height: 18), flipped: true) { r in
             guard let c = NSGraphicsContext.current?.cgContext else { return false }
-            Renderer.draw(c, bounds: r.insetBy(dx: 0, dy: 0), scene: Scene(mood: .idle, t: 0, title: "", subtitle: ""), compact: true)
+            let bar = CGRect(x: 1, y: 3.5, width: r.width - 2, height: 11)
+            let path = CGMutablePath()
+            path.addRoundedRect(in: bar, cornerWidth: 3.4, cornerHeight: 3.4)
+            let eye = CGSize(width: 2.6, height: 5.2)
+            for dx in [-2.7, 2.7] as [CGFloat] {
+                let e = CGRect(x: bar.midX + dx - eye.width / 2, y: bar.midY - eye.height / 2, width: eye.width, height: eye.height)
+                path.addRoundedRect(in: e, cornerWidth: eye.width / 2, cornerHeight: eye.width / 2)
+            }
+            c.addPath(path)
+            c.setFillColor(NSColor.black.cgColor)
+            c.fillPath(using: .evenOdd)
             return true
         }
+        img.isTemplate = true
+        img.accessibilityDescription = "Sidekick"
         return img
     }
 }
