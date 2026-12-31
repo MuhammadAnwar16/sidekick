@@ -8,16 +8,16 @@ Sidekick is a small project looked after in spare time, so a reply can take a wh
 
 ## Ways to help
 
-- **Test it on your Mac.** Sidekick has only been tested on a 13-inch M1 MacBook Pro with macOS 27. Reports from Intel Macs, other Touch Bar models, Macs without a Touch Bar and older macOS versions are especially useful, even when everything works. There is a [short form](https://github.com/MuhammadAnwar16/sidekick/issues/new?template=3-tested.yml) for it.
-- **Pick an issue.** Look for [good first issue](https://github.com/MuhammadAnwar16/sidekick/labels/good%20first%20issue) or [help wanted](https://github.com/MuhammadAnwar16/sidekick/labels/help%20wanted).
+- **Test it on your Mac.** Sidekick has only been tested on a 13-inch M1 MacBook Pro with macOS 27. Reports from Intel Macs, other Touch Bar models, Macs without a Touch Bar and older macOS versions are especially useful, even when everything works. There is a [short form](https://github.com/anwarshah16/sidekick/issues/new?template=3-tested.yml) for it.
+- **Pick an issue.** Look for [good first issue](https://github.com/anwarshah16/sidekick/labels/good%20first%20issue) or [help wanted](https://github.com/anwarshah16/sidekick/labels/help%20wanted).
 - **Improve the README.** If something confused you, it will confuse someone else.
 - **Fix a known limit.** They are listed in the [README](README.md#known-limits).
 
-Small fixes can go straight to a pull request. For anything bigger, [open an issue](https://github.com/MuhammadAnwar16/sidekick/issues/new/choose) first, so you don't spend time on something that won't be merged.
+Small fixes can go straight to a pull request. For anything bigger, [open an issue](https://github.com/anwarshah16/sidekick/issues/new/choose) first, so you don't spend time on something that won't be merged.
 
 ## Report a bug
 
-[Search the issues](https://github.com/MuhammadAnwar16/sidekick/issues?q=is%3Aissue) first. If it's new, open a [bug report](https://github.com/MuhammadAnwar16/sidekick/issues/new?template=1-bug.yml). The form asks for:
+[Search the issues](https://github.com/anwarshah16/sidekick/issues?q=is%3Aissue) first. If it's new, open a [bug report](https://github.com/anwarshah16/sidekick/issues/new?template=1-bug.yml). The form asks for:
 
 - what you did, what you expected and what happened
 - your Mac model and macOS version (Apple menu → About This Mac)
@@ -31,25 +31,25 @@ Check for private details before you post. Screenshots and logs can show your na
 
 Please don't describe a security problem in a public issue. That includes any way to approve a request without a click, hide part of a command, or get past a warning you'd expect Sidekick to show.
 
-[SECURITY.md](SECURITY.md) says what counts and what Sidekick promises. Use **Report a vulnerability** on the [Security page](https://github.com/MuhammadAnwar16/sidekick/security). If that button isn't there, open an issue that only says you'd like to report a security problem, with no details, and we'll arrange a private way to talk.
+[SECURITY.md](SECURITY.md) says what counts and what Sidekick promises. Use **Report a vulnerability** on the [Security page](https://github.com/anwarshah16/sidekick/security). If that button isn't there, open an issue that only says you'd like to report a security problem, with no details, and we'll arrange a private way to talk.
 
 A risky command that simply isn't in the warning list yet can be a normal issue. The list is never complete.
 
 ## Suggest a feature
 
-Open a [feature idea](https://github.com/MuhammadAnwar16/sidekick/issues/new?template=2-idea.yml) and start with the problem: what were you doing, and what got in the way? Then describe your idea. A sketch helps, because the Touch Bar is only 30 points tall.
+Open a [feature idea](https://github.com/anwarshah16/sidekick/issues/new?template=2-idea.yml) and start with the problem: what were you doing, and what got in the way? Then describe your idea. A sketch helps, because the Touch Bar is only 30 points tall.
 
 ## Set up
 
 You need macOS 12 or later, Claude Code or Codex (or both), and Apple's Command Line Tools (`xcode-select --install`). There are no other dependencies, and no Xcode project.
 
-1. [Fork the repository](https://github.com/MuhammadAnwar16/sidekick/fork).
+1. [Fork the repository](https://github.com/anwarshah16/sidekick/fork).
 2. Get your copy and run the tests:
 
    ```bash
    git clone https://github.com/YOUR-USERNAME/sidekick.git
    cd sidekick
-   git remote add upstream https://github.com/MuhammadAnwar16/sidekick.git
+   git remote add upstream https://github.com/anwarshah16/sidekick.git
    ./build.sh test
    ```
 

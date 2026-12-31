@@ -7,7 +7,7 @@ body:
       value: |
         Start with the problem, not the answer: it often leads to a better idea than the first one.
 
-        Some things won't be added, because people have to be able to trust Sidekick. The [rules that don't bend](https://github.com/MuhammadAnwar16/sidekick/blob/main/CONTRIBUTING.md#rules-that-dont-bend) list them: for example, nothing is approved without a click, and there is no network code.
+        Some things won't be added, because people have to be able to trust Sidekick. The [rules that don't bend](https://github.com/anwarshah16/sidekick/blob/main/CONTRIBUTING.md#rules-that-dont-bend) list them: for example, nothing is approved without a click, and there is no network code.
   - type: textarea
     id: problem
     attributes:

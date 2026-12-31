@@ -6,7 +6,7 @@ Sidekick can answer permission requests for Claude Code and Codex, so a mistake 
 
 Please don't put the details in a public issue.
 
-1. Open the [Security page](https://github.com/MuhammadAnwar16/sidekick/security) and choose **Report a vulnerability**.
+1. Open the [Security page](https://github.com/anwarshah16/sidekick/security) and choose **Report a vulnerability**.
 2. Say what you did, what happened, and what you expected. Add your macOS version, and whether it was Claude Code or Codex.
 3. Check screenshots and logs for private details first: names, project names, commands and file paths.
 
