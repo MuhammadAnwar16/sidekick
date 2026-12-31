@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MuhammadAnwar16/sidekick/actions/workflows/tests.yml"><img alt="Tests on GitHub" src="https://img.shields.io/github/actions/workflow/status/MuhammadAnwar16/sidekick/tests.yml?branch=main&amp;label=tests" /></a>
-  <a href="https://github.com/MuhammadAnwar16/sidekick/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/MuhammadAnwar16/sidekick?label=release&amp;color=2b2b2d" /></a>
+  <a href="https://github.com/anwarshah16/sidekick/actions/workflows/tests.yml"><img alt="Tests on GitHub" src="https://img.shields.io/github/actions/workflow/status/anwarshah16/sidekick/tests.yml?branch=main&amp;label=tests" /></a>
+  <a href="https://github.com/anwarshah16/sidekick/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/anwarshah16/sidekick?label=release&amp;color=2b2b2d" /></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-2b2b2d" /></a>
   <img alt="macOS 12 or later" src="https://img.shields.io/badge/macOS-12%2B-2b2b2d" />
   <img alt="Written in Swift" src="https://img.shields.io/badge/Swift-5-2b2b2d" />
@@ -215,7 +215,7 @@ You need macOS 12 or later, Claude Code or Codex (or both), and Apple's Command 
 There is no download yet: Sidekick is built on your Mac from this code, which takes a minute or two.
 
 ```bash
-git clone --branch v0.1.0 https://github.com/MuhammadAnwar16/sidekick.git ~/sidekick
+git clone --branch v0.1.0 https://github.com/anwarshah16/sidekick.git ~/sidekick
 cd ~/sidekick
 ./install.sh --dry-run   # optional: shows the hooks it would add
 ./install.sh --login     # builds, tests, installs, and starts now and at every login
@@ -223,7 +223,7 @@ cd ~/sidekick
 
 Then restart any Claude or Codex sessions that were already open.
 
-That installs version 0.1.0, the [latest release](https://github.com/MuhammadAnwar16/sidekick/releases/latest). Git will say you are in a "detached HEAD" state, which only means you are on a release and not on a branch. To try the newest changes instead, leave out `--branch v0.1.0`: that code passes the tests but has been used less.
+That installs version 0.1.0, the [latest release](https://github.com/anwarshah16/sidekick/releases/latest). Git will say you are in a "detached HEAD" state, which only means you are on a release and not on a branch. To try the newest changes instead, leave out `--branch v0.1.0`: that code passes the tests but has been used less.
 
 The installer sets up each tool it finds. For Claude Code it adds Sidekick's hooks and status line to `~/.claude/settings.json`, and saves a backup next to it first. For Codex it adds its hooks to `~/.codex/hooks.json`, the same way. Installed the other tool later? Run `./install.sh` again.
 
@@ -269,7 +269,7 @@ All in the menu bar icon:
 
 ## Update
 
-Sidekick never updates itself. New versions are listed under [Releases](https://github.com/MuhammadAnwar16/sidekick/releases), and the [changelog](CHANGELOG.md) says what changed. The menu bar icon's menu shows the version you have, above **Quit Sidekick**.
+Sidekick never updates itself. New versions are listed under [Releases](https://github.com/anwarshah16/sidekick/releases), and the [changelog](CHANGELOG.md) says what changed. The menu bar icon's menu shows the version you have, above **Quit Sidekick**.
 
 To move to a release, name it:
 
@@ -339,7 +339,7 @@ Sidekick is built on two MIT-licensed projects. About two thirds of its code mat
 - **[Touchbar Claude](https://github.com/nokzon/touchbar-claude)** by [Janelle Tan](https://github.com/nokzon): the mascot and its original animations, the session buttons, the session details and the Touch Bar foundation.
 - **[Claude Buddy](https://github.com/SyedAliAsghar-512/claude-buddy)** by [Syed Ali Asghar](https://github.com/SyedAliAsghar-512) and contributors, itself built on Touchbar Claude: more animations, the top-of-screen view, the slash commands page, Claude app support and most of the Stats page.
 
-New in Sidekick: answering permission requests, the approval window and its warnings, notes and voice when you deny, the compiled helper, the **+N** button, current plan limits, Codex support, the app icon, and the tests.
+New in Sidekick, by [Anwar Shah](https://anwarshah.com): answering permission requests, the approval window and its warnings, notes and voice when you deny, the compiled helper, the **+N** button, current plan limits, Codex support, the app icon, and the tests.
 
 ## License
 

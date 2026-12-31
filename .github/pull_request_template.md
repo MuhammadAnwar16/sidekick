@@ -1,4 +1,4 @@
-<!-- Thanks for the pull request! The contributing guide has the details: https://github.com/MuhammadAnwar16/sidekick/blob/main/CONTRIBUTING.md -->
+<!-- Thanks for the pull request! The contributing guide has the details: https://github.com/anwarshah16/sidekick/blob/main/CONTRIBUTING.md -->
 
 ## What it changes, and why
 
@@ -17,6 +17,6 @@
 - [ ] `./build.sh test` passes on my Mac
 - [ ] It does one thing
 - [ ] The README still matches what people see and do
-- [ ] It keeps the [rules that don't bend](https://github.com/MuhammadAnwar16/sidekick/blob/main/CONTRIBUTING.md#rules-that-dont-bend)
+- [ ] It keeps the [rules that don't bend](https://github.com/anwarshah16/sidekick/blob/main/CONTRIBUTING.md#rules-that-dont-bend)
 - [ ] There is nothing private in the code, the pictures or the commits
 - [ ] If I used AI, I say so above, and I have read and tested every line
